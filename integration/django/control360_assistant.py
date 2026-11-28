@@ -3,7 +3,7 @@ import json
 import os
 import re
 from urllib.error import HTTPError, URLError
-from urllib.request import Request, urlopen
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from django.db.models import F
 from rest_framework import serializers
@@ -25,6 +25,14 @@ SYSTEM_PROMPT = (
     "sean insuficientes o estén acotados. Identifica pedidos por su código y productos por SKU. "
     "No solicites contraseñas ni datos personales, y no confirmes cambios, compras ni despachos."
 )
+
+
+class _NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+_provider = build_opener(_NoRedirect())
 
 
 class AssistantThrottle(UserRateThrottle):
@@ -95,7 +103,7 @@ def _gemini_answer(model, key, content):
         url, data=json.dumps(payload).encode("utf-8"),
         headers={"Content-Type": "application/json", "x-goog-api-key": key}, method="POST",
     )
-    with urlopen(request, timeout=30) as response:
+    with _provider.open(request, timeout=30) as response:
         body = json.loads(response.read(256 * 1024))
     candidates = body.get("candidates", [])
     if not candidates:
