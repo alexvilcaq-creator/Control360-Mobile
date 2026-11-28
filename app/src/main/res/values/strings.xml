@@ -1,4 +1,5 @@
 <resources>
     <string name="app_name">Control360 Móvil</string>
     <string name="home_greeting">Hello %1$s!</string>
+    <string name="widget_description">Resumen de pedidos y alertas de inventario</string>
 </resources>
