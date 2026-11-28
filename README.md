@@ -1,35 +1,78 @@
 # Control360 Móvil
 
-Aplicación Android de TECSUP para complementar Control360, un sistema de gestión de tienda y almacén. La Etapa 1 prepara la base para desarrollar las funciones de pedidos, inventario y asistencia.
+Aplicación Android para supervisar pedidos, ubicar productos, consultar existencias y gestionar asistencia en una tienda con almacén. Proyecto final de **Programación en Móviles · TECSUP**.
 
-## Ejecutar en Android Studio
+## Abrir y ejecutar
 
-1. Abre la raíz del repositorio con una versión de Android Studio compatible con Android Gradle Plugin 9.3.3.
-2. Instala **Android SDK Platform 37.0** y **Android SDK Build-Tools 36.0.0** desde SDK Manager.
-3. Selecciona un **JDK 25** en la configuración de Gradle y sincroniza el proyecto. El wrapper usa Gradle 9.5.0.
-4. Selecciona la configuración de ejecución **app** y un dispositivo Android con API 26 o superior. En un teléfono físico, activa la depuración USB y autoriza la conexión desde el dispositivo. Pulsa **Run** para instalar la app y abrir la pantalla inicial.
+1. Abre la raíz de este repositorio en Android Studio con soporte para **Android Gradle Plugin 9.3.3**.
+2. Instala **Android SDK Platform 37.0** y **Android SDK Build-Tools 36.0.0** en SDK Manager.
+3. Selecciona **JDK 25** como Gradle JDK y sincroniza. El proyecto usa el wrapper de **Gradle 9.5.0**.
+4. Selecciona la configuración **app**. Ejecuta en Android **API 26 o superior**. Si usas un teléfono, activa la depuración USB y autoriza tu equipo.
+5. Pulsa **Explorar demostración** para entrar como operario con datos de ejemplo. En **Iniciar sesión → Probar con datos de ejemplo** puedes elegir otro rol. Para trabajar con datos reales, configura la dirección HTTPS de tu servidor Control360 e inicia sesión con tu cuenta.
 
-Para compilar el APK de depuración y ejecutar las pruebas unitarias desde la raíz, usa:
+El modo demostración funciona sin servidor. Los cambios que hagas allí se mantienen en memoria mientras el proceso de la app sigue activo. Usa el [código de ejemplo](docs/evidencias/codigo-demo.png) para probar el lector desde otro dispositivo o escribe el SKU `ABA-001`.
 
-```bash
-bash gradlew :app:assembleDebug :app:testDebugUnitTest
+## Funciones
+
+| Módulo | Comportamiento |
+| --- | --- |
+| Acceso | Bienvenida animada, autenticación con Django, restauración y cierre de sesión, servidor configurable. |
+| Inicio | Métricas de pedidos e inventario, tendencia de siete días, actividad y accesos con filtros. |
+| Pedidos | Búsqueda por código, cliente o SKU, filtros, ficha, productos, historial y transiciones autorizadas por el servidor. |
+| Inventario | Categorías, alertas por stock bajo, ficha, ubicación, escáner con cámara y ajuste de existencias para administración. |
+| Asistencia | Estado del turno, solicitudes de entrada y salida, historial de jornadas y aprobación o rechazo por administración. |
+| Avisos | Bandeja de Django, lectura individual o total, sincronización diferida y recordatorios opcionales de pausa. |
+| Perfil | Cuenta, consultas recientes, permisos de avisos y configuración de servicios. |
+| Widget | Resumen de pedidos pendientes y alertas con acceso a la app. Muestra un estado de acceso o sin datos cuando corresponde. |
+| Control360 IA | Chat con Gemini mediante una extensión de Django. Usa datos autorizados por el rol y muestra el estado de configuración cuando falta la extensión. |
+
+## Tecnologías y arquitectura
+
+**Kotlin**, **Jetpack Compose**, **Material 3** y **Navigation Compose** componen la interfaz. Los **ViewModels** coordinan eventos y publican un **StateFlow** que la pantalla observa según su ciclo de vida. **Retrofit**, **OkHttp** y **Gson** hablan con Django REST, **Room** conserva consultas de lectura y **DataStore** guarda preferencias. **WorkManager** ejecuta trabajo diferido, **Glance** renderiza el widget y **ZXing** lee los códigos. Firebase Cloud Messaging es opcional.
+
+```text
+ui/ y navigation/       Pantallas, componentes, tema y rutas
+viewmodel/              Estados de presentación y eventos
+domain/                 Contratos, modelos y roles
+data/remote/            API, DTO, mapeos, cookies y CSRF
+data/local/             Room, DataStore y Android Keystore
+data/repository/        Sesión y fuentes Django/demostración
+notifications/          Canales, trabajos diferidos y Firebase
+widget/                 Widget Glance
+integration/django/     Extensiones opcionales de Gemini y Firebase
 ```
 
-En Windows usa `gradlew.bat :app:assembleDebug :app:testDebugUnitTest`. El APK se genera en `app/build/outputs/apk/debug/app-debug.apk` y el informe de JUnit está en `app/build/reports/tests/testDebugUnitTest/index.html`. Para ejecutar las pruebas instrumentadas, conecta un dispositivo o inicia un emulador y ejecuta `bash gradlew :app:connectedDebugAndroidTest`.
+El repositorio entrega al ViewModel el resultado de cada lectura o acción. El servidor autoriza y confirma las escrituras. Ante un error de red, algunas pantallas pueden mostrar una copia identificada con su fecha, con las acciones deshabilitadas. Las copias y las consultas recientes se eliminan al cerrar sesión. Las cookies persistentes viajan solo al origen HTTPS configurado y se cifran en el dispositivo con Android Keystore.
 
-## Organización del módulo app
+## Servicios externos
 
-La app usa Kotlin, Jetpack Compose y Material 3. En esta etapa, `MainActivity` instala el tema. `HomeRoute` obtiene el `HomeViewModel` y observa su `StateFlow` mediante `collectAsStateWithLifecycle`. La pantalla recibe el estado como argumento y también se puede previsualizar sin instanciar el ViewModel.
+- **Control360**. Usa el servidor Django del [proyecto web](https://github.com/alexvilcaq-creator/Control360). El [contrato e instrucciones de HTTPS](docs/integracion.md#servidor-control360) explican los endpoints y la conexión desde un teléfono.
+- **Gemini**. Instala la [extensión Django](integration/django/control360_assistant.py) y configura la clave en el servidor. Sigue [la guía de Gemini](docs/integracion.md#control360-ia-con-gemini).
+- **Firebase Cloud Messaging**. La app sincroniza avisos de Django con WorkManager. Para avisos push opcionales, usa [la guía de Firebase](docs/integracion.md#firebase-cloud-messaging-opcional).
 
-| Paquete bajo `com.tecsup.control360mobile` | Responsabilidad |
-| --- | --- |
-| `ui.home`, `ui.theme` | Pantalla inicial y tema existentes. Las siguientes pantallas irán en paquetes por función. |
-| `viewmodel` | Estado de presentación. Cuando una pantalla incorpore acciones, enviará sus eventos al ViewModel, que actualizará el estado observado por Compose. |
-| `domain` | Modelos de negocio y casos de uso cuando una función los necesite. |
-| `data` | Repositorios, clientes Retrofit, almacenamiento Room y preferencias DataStore. |
-| `navigation` | Grafo y destinos de Navigation Compose. |
-| `notifications`, `widget` | Canales, tareas de WorkManager y widget de Glance. |
+## Validación
 
-## Estado del proyecto
+Ejecuta desde la raíz del repositorio.
 
-La Etapa 1 deja la pantalla inicial y la base MVVM. La navegación, autenticación, panel, pedidos, inventario, asistencia, escáner, notificaciones, widget e IA corresponden a etapas posteriores. Para conectar Control360 se necesita acceso al repositorio web o documentación que permita comprobar endpoints, autenticación, permisos y formatos JSON. La IA usará un servicio seguro del backend con las credenciales del proveedor del lado del servidor.
+```bash
+bash gradlew :app:assembleDebug :app:testDebugUnitTest :app:assembleDebugAndroidTest :app:lintDebug
+```
+
+En Windows sustituye `bash gradlew` por `gradlew.bat`. El APK de depuración se genera en `app/build/outputs/apk/debug/app-debug.apk`. Los informes JUnit y Lint se guardan en `app/build/reports/`. Para correr pruebas instrumentadas, conecta un dispositivo de pruebas y ejecuta `bash gradlew :app:connectedDebugAndroidTest`.
+
+La [guía de pruebas](docs/pruebas.md) detalla el alcance de las comprobaciones y las capturas que hay que recoger en un teléfono. Gemini y FCM requieren servicios externos configurados para comprobar una respuesta o un envío reales. WorkManager se ejecuta cuando el sistema concede tiempo y conectividad.
+
+## Presentación y entrega
+
+- [Módulos y laboratorios](docs/modulos.md)
+- [Guion de exposición y video de 3 a 5 minutos](docs/presentacion.md)
+- [Checklist de entrega y capturas](docs/entrega.md)
+
+Para integrar los commits en GitHub, revisa el historial local, publica una rama de trabajo y abre un pull request contra `main`.
+
+```bash
+git log --oneline --decorate
+git push -u origin HEAD:refs/heads/feature/control360-mobile
+```
+
+Los iconos de interfaz se basan en [Material Design Icons](https://github.com/google/material-design-icons) bajo la [licencia Apache 2.0](docs/licenses/Material-Design-Icons.txt). El logotipo y la ilustración de bienvenida se incorporaron para este proyecto.
