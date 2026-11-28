@@ -89,11 +89,10 @@ internal class Preferences(context: Context) {
         }
     }
 
-    suspend fun widget(scope: String): WidgetSnapshot? {
-        val value = data.first()
-        if (value[widgetScope] != scope) return null
-        val time = value[widgetTime] ?: return null
-        return WidgetSnapshot(scope, value[widgetPending] ?: 0, value[widgetLow] ?: 0, time)
+    val widgetSnapshots = data.map {
+        val scope = it[widgetScope] ?: return@map null
+        val time = it[widgetTime] ?: return@map null
+        WidgetSnapshot(scope, it[widgetPending] ?: 0, it[widgetLow] ?: 0, time)
     }
 
     suspend fun clearAccount() {

@@ -28,6 +28,7 @@ import com.tecsup.control360mobile.widget.Control360WidgetReceiver
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -46,6 +47,7 @@ internal class AppGraph(private val application: Application) {
     val work by lazy { OperationalWork(application) }
     val push by lazy { PushDevice(application, sessions) }
     val syncLock = Mutex()
+    val widgetRefresh = MutableStateFlow(System.currentTimeMillis())
 
     init {
         CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate).launch {
@@ -78,11 +80,14 @@ internal class AppGraph(private val application: Application) {
     ).isNotEmpty()
 
     suspend fun refreshWidgets() {
-        if (widgetInstalled()) attempt { Control360Widget().updateAll(application) }
+        if (widgetInstalled()) {
+            widgetRefresh.value = System.currentTimeMillis()
+            attempt { Control360Widget().updateAll(application) }
+        }
     }
 
     suspend fun publishSummary(session: Session, dashboard: Read<Dashboard>) {
-        if (dashboard.cachedAt == null && widgetInstalled()) {
+        if (dashboard.cachedAt == null) {
             sessions.privateData(session) {
                 val data = dashboard.value
                 preferences.widget(WidgetSnapshot(session.scope, data.pending, data.lowStock, System.currentTimeMillis()))
