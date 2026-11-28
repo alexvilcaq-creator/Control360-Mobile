@@ -92,6 +92,9 @@ internal interface DjangoApi {
     suspend fun markAllRead()
 
     @POST
+    suspend fun pushDevice(@Url path: String, @Body request: PushDeviceDto)
+
+    @POST
     suspend fun ask(@Url path: String, @Body request: AssistantInputDto): AssistantDto
 }
 
@@ -232,3 +235,5 @@ internal data class AssistantFocusDto(
 )
 
 internal data class AssistantDto(val answer: String, val model: String)
+
+internal data class PushDeviceDto(val token: String, val enabled: Boolean)

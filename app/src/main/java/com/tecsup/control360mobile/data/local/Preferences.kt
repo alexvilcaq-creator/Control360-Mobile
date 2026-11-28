@@ -20,6 +20,7 @@ internal data class Settings(
     val assistantPath: String = "",
     val alerts: Boolean = false,
     val restMinutes: Int = 25,
+    val pushPath: String = "",
 )
 
 internal data class WidgetSnapshot(val scope: String, val pending: Int, val low: Int, val savedAt: Long)
@@ -36,6 +37,7 @@ internal class Preferences(context: Context) {
             it[assistantPath].orEmpty(),
             it[alerts] ?: false,
             it[restMinutes] ?: 25,
+            it[pushPath].orEmpty(),
         )
     }
 
@@ -55,6 +57,10 @@ internal class Preferences(context: Context) {
                 it.remove(alertCursor)
             }
         }
+    }
+
+    suspend fun push(path: String) {
+        store.edit { it[pushPath] = path }
     }
 
     suspend fun restMinutes(minutes: Int) {
@@ -99,6 +105,7 @@ internal class Preferences(context: Context) {
             it.remove(widgetPending)
             it.remove(widgetLow)
             it.remove(widgetTime)
+            it.remove(pushPath)
         }
     }
 
@@ -106,6 +113,7 @@ internal class Preferences(context: Context) {
         val server = stringPreferencesKey("server")
         val assistantPath = stringPreferencesKey("assistant_path")
         val alerts = booleanPreferencesKey("alerts")
+        val pushPath = stringPreferencesKey("push_path")
         val restMinutes = intPreferencesKey("rest_minutes")
         val alertScope = stringPreferencesKey("alert_scope")
         val alertCursor = longPreferencesKey("alert_cursor")
