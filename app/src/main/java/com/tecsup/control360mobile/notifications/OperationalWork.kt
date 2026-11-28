@@ -8,6 +8,7 @@ import com.tecsup.control360mobile.domain.Notice
 import com.tecsup.control360mobile.domain.OperationError
 import com.tecsup.control360mobile.domain.Session
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.withLock
 
@@ -70,7 +71,11 @@ class Control360SyncWorker(context: Context, parameters: WorkerParameters) : Cor
                 graph.sessions.expire(session)
                 return@attempt
             }
-            if (shouldAlert) notifyNew(session)
+            if (shouldAlert) {
+                notifyNew(session)
+                val path = graph.preferences.settings.first().pushPath
+                if (path.isNotEmpty()) attempt { graph.push.register(session, path) }
+            }
             if (hasWidget) graph.publishSummary(session, graph.repository(session).dashboard())
         }
         if (outcome.isFailure) {
