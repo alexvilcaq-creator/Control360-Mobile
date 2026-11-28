@@ -96,3 +96,47 @@ internal open class PagedViewModel<F, T>(
         }
     }
 }
+
+internal data class DetailUi<T>(
+    val content: Content<T> = Content.Loading,
+    val busy: Boolean = false,
+    val error: String? = null,
+    val feedback: String? = null,
+)
+
+internal open class DetailViewModel<T>(private val fetch: suspend () -> Read<T>) : ViewModel() {
+    private val _detail = MutableStateFlow(DetailUi<T>())
+    val detail = _detail.asStateFlow()
+    private var load: Job? = null
+
+    init { refresh() }
+
+    fun refresh() {
+        if (_detail.value.busy || load?.isActive == true) return
+        _detail.update { it.copy(content = Content.Loading, error = null) }
+        load = viewModelScope.launch {
+            val content = attempt(fetch).toContent()
+            _detail.update { it.copy(content = content) }
+        }
+    }
+
+    protected fun change(confirmation: String, apply: suspend (T) -> T) {
+        val old = _detail.value
+        val content = old.content as? Content.Ready ?: return
+        if (old.busy || content.cachedAt != null) return
+        _detail.value = old.copy(busy = true, error = null, feedback = null)
+        viewModelScope.launch {
+            attempt { apply(content.data) }.fold(
+                { changed -> _detail.value = DetailUi(Content.Ready(changed), feedback = confirmation) },
+                { error ->
+                    _detail.value = old.copy(
+                        error = if (error is com.tecsup.control360mobile.data.remote.NetworkError) {
+                            "Se perdió la conexión. Actualiza para comprobar si el servidor aplicó el cambio."
+                        } else error.toUiMessage(),
+                        feedback = null,
+                    )
+                },
+            )
+        }
+    }
+}
