@@ -30,6 +30,9 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <meta-data
+            android:name="com.google.android.geo.API_KEY"
+            android:value="${control360MapsKey}" />
         <meta-data android:name="firebase_messaging_auto_init_enabled" android:value="false" />
         <service
             android:name=".notifications.Control360MessagingService"

@@ -1,5 +1,6 @@
 package com.tecsup.control360mobile.data.remote
 
+import com.google.gson.JsonElement
 import com.google.gson.annotations.SerializedName
 import retrofit2.http.Body
 import retrofit2.http.GET
@@ -156,6 +157,7 @@ internal data class ProductDto(
     val price: String,
     @SerializedName("is_active") val active: Boolean,
     @SerializedName("updated_at") val updated: String,
+    @SerializedName(value = "photo_url", alternate = ["image_url"]) val photo: JsonElement? = null,
 )
 
 internal data class MovementInputDto(val delta: Int, val reason: String)

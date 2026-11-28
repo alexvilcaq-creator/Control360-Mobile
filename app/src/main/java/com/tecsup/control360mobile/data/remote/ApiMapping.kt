@@ -1,6 +1,8 @@
 package com.tecsup.control360mobile.data.remote
 
 import com.tecsup.control360mobile.domain.*
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 internal fun UserDto.toModel(): Account {
     if (id <= 0 || username.isBlank()) throw OperationError("El servidor devolvió una sesión inválida.")
@@ -25,9 +27,20 @@ internal fun DashboardDto.toModel(role: Role): Dashboard {
     )
 }
 
-internal fun ProductDto.toModel() = Product(
-    id, sku, barcode, name, description, category, categoryId, location, stock, minimum, price, active, updated,
-)
+internal fun ProductDto.toModel(base: HttpUrl? = null): Product {
+    val source = photo?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }?.asString
+    return Product(
+        id, sku, barcode, name, description, category, categoryId, location, stock, minimum, price,
+        active, updated, resolvePhotoUrl(source, base),
+    )
+}
+
+internal fun resolvePhotoUrl(source: String?, base: HttpUrl?): String? {
+    val value = source?.trim()?.takeIf(String::isNotEmpty) ?: return null
+    val url = (base?.resolve(value) ?: value.toHttpUrlOrNull()) ?: return null
+    return url.takeIf { it.isHttps && it.username.isEmpty() && it.password.isEmpty() }
+        ?.newBuilder()?.fragment(null)?.build()?.toString()
+}
 
 internal fun AttendanceStateDto.toModel() = AttendanceState(
     linked, schedule?.let { Shift(it.name, it.starts, it.ends, it.workingToday) }, open, pending, canRequest,

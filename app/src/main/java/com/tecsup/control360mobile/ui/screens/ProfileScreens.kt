@@ -33,28 +33,23 @@ internal fun ProfileScreen(
     model: ProfileViewModel,
     onRecent: (Recent) -> Unit,
     onSettings: () -> Unit,
+    onWorkSites: () -> Unit,
     onLogout: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val recent by model.recent.collectAsStateWithLifecycle()
     var closeSession by rememberSaveable { mutableStateOf(false) }
     ScreenColumn(modifier) {
-        PageTitle("Mi perfil")
-        Panel(color = PanelHigh) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(13.dp)) {
-                Avatar(session.account.name, 53.dp)
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(session.account.name, style = MaterialTheme.typography.titleLarge)
-                    Text(session.account.username, style = MaterialTheme.typography.bodySmall, color = Mist)
-                }
-            }
-            Spacer(Modifier.height(10.dp))
-            Tag(session.account.role.label, Sky, dot = false)
-            Spacer(Modifier.height(9.dp))
-            Text(
-                if (session.isDemo) "Sesión de demostración" else session.server.orEmpty(),
-                color = Mist, style = MaterialTheme.typography.bodySmall,
-            )
+        IllustratedSurface(R.drawable.art_security, minimumHeight = 174.dp) {
+            Avatar(session.account.name, 55.dp)
+            Text(session.account.name, style = MaterialTheme.typography.headlineSmall, color = Snow)
+            Text(session.account.username, style = MaterialTheme.typography.bodyMedium, color = Mist)
+            Tag(session.account.role.label, Emerald, dot = false)
+        }
+        if (session.isDemo) {
+            InfoLine("Sesión de demostración", R.drawable.ic_person)
+        } else {
+            InfoLine(session.server.orEmpty(), R.drawable.ic_cloud)
         }
         Panel(onClick = onSettings) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -63,6 +58,7 @@ internal fun ProfileScreen(
                 Glyph(R.drawable.ic_next, tint = Mist)
             }
         }
+        WorkSitesLink(onWorkSites)
         SectionHeading("Consultas recientes")
         ContentPanel(recent, model::refresh) { items, _ ->
             if (items.isEmpty()) {

@@ -98,6 +98,7 @@ data class Product(
     val price: String,
     val active: Boolean,
     val updated: String,
+    val photoUrl: String? = null,
 ) {
     val lowStock: Boolean get() = stock <= minimum
 }

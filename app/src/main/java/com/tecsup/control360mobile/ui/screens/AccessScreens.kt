@@ -50,11 +50,11 @@ internal fun WelcomeScreen(
         AnimatedVisibility(visible, enter = fadeIn() + slideInVertically { it / 5 }) {
             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 Box(
-                    Modifier.fillMaxWidth().heightIn(max = 340.dp).aspectRatio(1.28f)
+                    Modifier.fillMaxWidth().heightIn(max = 340.dp).aspectRatio(1.5f)
                         .clip(MaterialTheme.shapes.extraLarge),
                 ) {
                     Image(
-                        painterResource(R.drawable.warehouse_hero), null, Modifier.matchParentSize(),
+                        painterResource(R.drawable.art_storefront), null, Modifier.matchParentSize(),
                         contentScale = ContentScale.Crop,
                     )
                     Box(Modifier.matchParentSize().background(Brush.verticalGradient(
@@ -105,13 +105,18 @@ internal fun LoginScreen(
     }
 
     ScreenColumn(modifier) {
-        BrandMark(52.dp)
-        PageTitle("Iniciar sesión", "Ingresa con la cuenta que usas en Control360.")
+        IllustratedHeader(
+            "Iniciar sesión", "Usa tu cuenta de Control360 web.",
+            R.drawable.art_security, R.drawable.ic_lock, compact = true,
+        )
         if (settings.server.isBlank()) {
-            StatePanel(
-                "Conecta tu servidor", "Para usar tus datos, configura una dirección HTTPS de Control360.",
-                R.drawable.ic_cloud, Sky, "Configurar servidor", onConfigure,
-            )
+            Panel(padding = 12.dp) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    IconTile(R.drawable.ic_cloud, Sky, 36.dp)
+                    RowTitle("Conecta tu servidor", "Accede a tus cuentas, pedidos e inventario reales.", Modifier.weight(1f))
+                }
+                TextButton(onConfigure) { Text("Configurar servidor") }
+            }
         } else {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(settings.server, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = Mist)
@@ -161,7 +166,7 @@ internal fun LoginScreen(
         ) { Text("Probar con datos de ejemplo") }
         AnimatedVisibility(demoOptions) {
             Panel {
-                Text("Elige un rol para la demostración", style = MaterialTheme.typography.titleSmall)
+                Text("Explora la demostración sin cuenta", style = MaterialTheme.typography.titleSmall)
                 Role.entries.forEach { role -> TextButton({ onDemo(role) }, enabled = !form.busy) { Text(role.label) } }
             }
         }

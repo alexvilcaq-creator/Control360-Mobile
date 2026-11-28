@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -8,6 +10,15 @@ plugins {
 if (file("google-services.json").isFile) {
     apply(plugin = "com.google.gms.google-services")
 }
+
+val mapsKeyFromLocalProperties =
+    providers.fileContents(rootProject.layout.projectDirectory.file("local.properties")).asText
+        .orElse("")
+        .map { text -> Properties().apply { load(text.reader()) }.getProperty("CONTROL360_MAPS_API_KEY").orEmpty() }
+val mapsKey = providers.gradleProperty("CONTROL360_MAPS_API_KEY")
+    .orElse(providers.environmentVariable("CONTROL360_MAPS_API_KEY"))
+    .orElse(mapsKeyFromLocalProperties)
+    .get().trim()
 
 android {
     namespace = "com.tecsup.control360mobile"
@@ -21,6 +32,8 @@ android {
         targetSdk = 37
         versionCode = 1
         versionName = "1.0"
+        manifestPlaceholders["control360MapsKey"] = mapsKey
+        buildConfigField("boolean", "MAPS_CONFIGURED", mapsKey.isNotBlank().toString())
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -38,6 +51,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 
@@ -46,6 +60,9 @@ ksp {
 }
 
 dependencies {
+    implementation(libs.coil.compose)
+    implementation(libs.coil.network)
+    implementation(libs.google.maps.compose)
     implementation(libs.zxing.embedded)
     implementation(libs.androidx.glance.appwidget)
     implementation(libs.androidx.work.runtime)

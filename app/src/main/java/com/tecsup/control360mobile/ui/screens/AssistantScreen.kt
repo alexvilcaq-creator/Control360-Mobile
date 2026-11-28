@@ -1,5 +1,8 @@
 package com.tecsup.control360mobile.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -9,6 +12,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tecsup.control360mobile.R
@@ -27,6 +31,7 @@ internal fun AssistantScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val list = rememberLazyListState()
+    val keyboardVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
     var question by rememberSaveable { mutableStateOf("") }
     val configured = !demo && path.isNotBlank()
     val example = when (state.scope) {
@@ -45,9 +50,11 @@ internal fun AssistantScreen(
             Modifier.widthIn(max = 720.dp).fillMaxSize().imePadding().padding(horizontal = 20.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(11.dp),
         ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconTile(R.drawable.ic_ai, Emerald, 50.dp)
-                PageTitle("Control360 IA")
+            AnimatedVisibility(!keyboardVisible, enter = fadeIn(), exit = fadeOut()) {
+                IllustratedHeader(
+                    "Control360 IA", "Análisis de pedidos e inventario",
+                    R.drawable.art_assistant, R.drawable.ic_ai, compact = state.messages.isNotEmpty(),
+                )
             }
             if (!configured) {
                 StatePanel(
@@ -97,7 +104,14 @@ internal fun AssistantScreen(
                         }
                     }
                     if (state.waiting) {
-                        item { InfoLine("Consultando datos y generando una respuesta…", R.drawable.ic_ai) }
+                        item {
+                            Panel(color = PanelHigh) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                                    Text("Analizando los datos de Control360…", style = MaterialTheme.typography.bodyMedium)
+                                }
+                            }
+                        }
                     }
                     state.error?.let { error ->
                         item {

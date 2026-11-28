@@ -1,6 +1,7 @@
 package com.tecsup.control360mobile.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -11,7 +12,8 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tecsup.control360mobile.R
@@ -25,7 +27,10 @@ import com.tecsup.control360mobile.viewmodel.OrdersViewModel
 internal fun OrdersScreen(viewModel: OrdersViewModel, open: (Long) -> Unit, modifier: Modifier = Modifier) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     ScreenColumn(modifier) {
-        PageTitle("Pedidos", "Sigue la preparación y la entrega de cada pedido.")
+        IllustratedHeader(
+            "Pedidos", "Sigue la preparación y la entrega.",
+            R.drawable.art_dispatch, R.drawable.ic_orders,
+        )
         SearchBox(state.filters.query, { viewModel.filters(state.filters.copy(query = it), true) }, "Pedido, cliente o SKU")
         FilterRow {
             SelectFilter("Todos", state.filters.status == null) { viewModel.filters(state.filters.copy(status = null)) }
@@ -53,13 +58,13 @@ internal fun OrdersScreen(viewModel: OrdersViewModel, open: (Long) -> Unit, modi
 private fun OrderCard(order: Order, open: () -> Unit) {
     Panel(onClick = open) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconTile(R.drawable.ic_orders, order.status.tint, prominent = order.status == OrderStatus.PREPARING)
+            IconTile(order.status.artIcon, order.status.tint, size = 47.dp, prominent = order.status == OrderStatus.PREPARING)
             RowTitle(order.code, order.customer, Modifier.weight(1f))
             Glyph(R.drawable.ic_next, tint = Mist)
         }
         HorizontalDivider(Modifier.padding(vertical = 12.dp), color = Border.copy(alpha = 0.65f))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Tag(order.status.label, order.status.tint)
+            OrderStateBadge(order.status)
             Text(formatDate(order.created), Modifier.weight(1f), color = Mist, style = MaterialTheme.typography.bodySmall)
         }
     }
@@ -75,12 +80,12 @@ internal fun OrderDetailScreen(viewModel: OrderViewModel, modifier: Modifier = M
         ContentPanel(state.content, viewModel::refresh) { order, cachedAt ->
             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 CacheNotice(cachedAt)
-                Panel(color = PanelHigh) {
-                    Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                        Tag(order.status.label, order.status.tint)
-                        PageTitle(order.code, order.customer)
-                        OrderProgress(order.status)
-                    }
+                IllustratedSurface(R.drawable.art_dispatch) {
+                    OrderStateBadge(order.status)
+                    PageTitle(order.code, order.customer)
+                }
+                if (order.status !in listOf(OrderStatus.CANCELLED, OrderStatus.UNKNOWN)) {
+                    Panel { OrderProgress(order.status) }
                 }
                 Panel {
                     Text("Información del pedido", style = MaterialTheme.typography.titleLarge)
@@ -92,13 +97,13 @@ internal fun OrderDetailScreen(viewModel: OrderViewModel, modifier: Modifier = M
                 }
                 SectionHeading("Productos y cantidades")
                 if (order.items.isEmpty()) {
-                    StatePanel("Sin líneas de producto", "El pedido no tiene productos disponibles.")
+                    StatePanel("Sin líneas de producto", "El pedido no tiene productos disponibles.", R.drawable.ic_package)
                 } else {
                     Panel {
                         order.items.forEachIndexed { index, line ->
                             if (index > 0) HorizontalDivider(Modifier.padding(vertical = 10.dp), color = Border)
                             Row(horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) {
-                                IconTile(R.drawable.ic_package, Sky, 35.dp)
+                                ProductPicture(null, null, Modifier.size(42.dp))
                                 Column(Modifier.weight(1f)) {
                                     Text(line.name, style = MaterialTheme.typography.titleSmall)
                                     Text(
@@ -175,13 +180,32 @@ private fun OrderProgress(status: OrderStatus) {
     val stages = listOf(OrderStatus.PENDING, OrderStatus.ACCEPTED, OrderStatus.PREPARING, OrderStatus.READY, OrderStatus.DELIVERED)
     val selected = stages.indexOf(status)
     if (selected < 0) return
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-        stages.forEachIndexed { index, _ ->
-            Box(Modifier.weight(1f).height(4.dp).background(
-                if (index <= selected) status.tint else Color.White.copy(alpha = 0.16f), CircleShape,
-            ))
+    Text("Recorrido del pedido", style = MaterialTheme.typography.titleMedium)
+    Spacer(Modifier.height(12.dp))
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        stages.forEachIndexed { index, stage ->
+            val active = index == selected
+            val tint by animateColorAsState(
+                if (index <= selected) stage.tint else Mist,
+                label = "color de etapa",
+            )
+            if (index > 0) {
+                val track by animateColorAsState(
+                    if (index <= selected) Emerald.copy(alpha = .7f) else Border,
+                    label = "progreso del pedido",
+                )
+                Box(Modifier.weight(1f).padding(horizontal = 3.dp).height(2.dp).background(track, CircleShape))
+            }
+            Box(
+                Modifier.size(33.dp).background(tint.copy(alpha = if (active) .24f else .1f), CircleShape)
+                    .semantics { contentDescription = stage.label },
+                contentAlignment = Alignment.Center,
+            ) {
+                Glyph(stage.artIcon, modifier = Modifier.size(17.dp), tint = tint)
+            }
         }
     }
+    Spacer(Modifier.height(9.dp))
     Text("Etapa ${selected + 1} de ${stages.size}", color = Mist, style = MaterialTheme.typography.labelSmall)
 }
 

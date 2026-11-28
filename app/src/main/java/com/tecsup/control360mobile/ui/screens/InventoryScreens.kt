@@ -1,6 +1,8 @@
 package com.tecsup.control360mobile.ui.screens
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -23,12 +25,16 @@ internal fun InventoryScreen(
     viewModel: InventoryViewModel,
     open: (Long) -> Unit,
     scanner: () -> Unit,
+    workSites: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val categories by viewModel.categories.collectAsStateWithLifecycle()
     ScreenColumn(modifier) {
-        PageTitle("Inventario", "Consulta existencias y ubicaciones en el almacén.")
+        IllustratedHeader(
+            "Inventario", "Existencias y ubicaciones en el almacén",
+            R.drawable.warehouse_hero, R.drawable.ic_inventory,
+        )
         Panel(onClick = scanner, color = PanelHigh) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 IconTile(R.drawable.ic_scan, Emerald, 45.dp)
@@ -36,6 +42,7 @@ internal fun InventoryScreen(
                 Glyph(R.drawable.ic_next, tint = Emerald)
             }
         }
+        SectionHeading("Catálogo", "Ubicaciones", workSites)
         SearchBox(state.filters.query, { viewModel.filters(state.filters.copy(query = it), true) }, "Producto, SKU o código")
         FilterRow {
             SelectFilter("Stock bajo", state.filters.low) { viewModel.filters(state.filters.copy(low = !state.filters.low)) }
@@ -72,17 +79,23 @@ internal fun ProductCard(product: Product, onClick: () -> Unit) {
         product.lowStock -> Amber
         else -> Emerald
     }
-    Panel(onClick = onClick) {
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconTile(R.drawable.ic_inventory, Sky)
-            RowTitle(product.name, "${product.sku} · ${product.category}", Modifier.weight(1f))
-            Glyph(R.drawable.ic_next, tint = Mist)
+    Panel(onClick = onClick, padding = 12.dp) {
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ProductPicture(product.photoUrl, product.category, Modifier.size(70.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                RowTitle(product.name, "${product.sku} · ${product.category}")
+                Tag("${product.stock} u.", tint)
+            }
+            Glyph(R.drawable.ic_next, modifier = Modifier.size(17.dp), tint = Mist)
         }
-        HorizontalDivider(Modifier.padding(vertical = 12.dp), color = Border.copy(alpha = 0.65f))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Tag("${product.stock} u.", tint)
-            Glyph(R.drawable.ic_location, modifier = Modifier.size(16.dp), tint = Sky)
-            Text(product.location ?: "Sin ubicación", color = Mist, style = MaterialTheme.typography.bodySmall)
+        HorizontalDivider(Modifier.padding(vertical = 10.dp), color = Border.copy(alpha = .54f))
+        Row(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
+            Glyph(R.drawable.ic_location, modifier = Modifier.size(15.dp), tint = Sky)
+            Text(product.location ?: "Sin ubicación de almacén", color = Mist, style = MaterialTheme.typography.bodySmall)
         }
     }
 }
@@ -95,9 +108,12 @@ internal fun ProductDetailScreen(viewModel: ProductViewModel, canAdjust: Boolean
         ContentPanel(state.content, viewModel::refresh) { product, cachedAt ->
             Column(verticalArrangement = Arrangement.spacedBy(15.dp)) {
                 CacheNotice(cachedAt)
-                Panel(color = PanelHigh) {
+                Panel(color = PanelHigh, padding = 13.dp) {
                     Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                        IconTile(R.drawable.ic_inventory, Sky, 49.dp)
+                        ProductPicture(
+                            product.photoUrl, product.category,
+                            Modifier.fillMaxWidth().height(194.dp), labelReference = true,
+                        )
                         PageTitle(product.name, "${product.sku} · ${product.category}")
                         if (!product.active) Tag("Inactivo", Mist)
                         else if (product.stock == 0) Tag("Sin stock", Coral)
@@ -107,12 +123,18 @@ internal fun ProductDetailScreen(viewModel: ProductViewModel, canAdjust: Boolean
                 }
                 Panel {
                     Text("Existencias", style = MaterialTheme.typography.titleLarge)
-                    Text("${product.stock} unidades", style = MaterialTheme.typography.headlineMedium, color = Emerald)
+                    val stockColor = if (product.stock == 0) Coral else if (product.lowStock) Amber else Emerald
+                    Text("${product.stock} unidades", style = MaterialTheme.typography.headlineMedium, color = stockColor)
+                    val scale = maxOf(product.stock, product.minimum).coerceAtLeast(1)
                     Spacer(Modifier.height(6.dp))
+                    Box(Modifier.fillMaxWidth().height(5.dp).background(Border, CircleShape)) {
+                        Box(Modifier.fillMaxWidth((product.stock.toFloat() / scale).coerceIn(0f, 1f))
+                            .fillMaxHeight().background(stockColor, CircleShape))
+                    }
                     DataRow("Stock mínimo", "${product.minimum} u.")
-                    DataRow("Ubicación", product.location ?: "Sin ubicación", R.drawable.ic_location)
                     DataRow("Actualización", formatDate(product.updated), R.drawable.ic_history)
                 }
+                WarehouseLocation(product.location)
                 Panel {
                     Text("Ficha del producto", style = MaterialTheme.typography.titleLarge)
                     Spacer(Modifier.height(6.dp))
@@ -138,6 +160,33 @@ internal fun ProductDetailScreen(viewModel: ProductViewModel, canAdjust: Boolean
         StockDialog({ adjust = false }) { delta, reason ->
             adjust = false
             viewModel.adjust(delta, reason)
+        }
+    }
+}
+
+@Composable
+private fun WarehouseLocation(location: String?) {
+    val parts = location.orEmpty().split('/', '·').map(String::trim)
+    Panel {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            IconTile(R.drawable.ic_inventory, Sky, 36.dp)
+            Text("Ubicación en almacén", style = MaterialTheme.typography.titleLarge)
+        }
+        Spacer(Modifier.height(12.dp))
+        if (parts.size == 3 && parts.all(String::isNotBlank)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("Zona", "Pasillo", "Estante").zip(parts).forEach { (label, value) ->
+                    Column(
+                        Modifier.weight(1f).background(Navy, MaterialTheme.shapes.medium).padding(9.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Text(label, color = Mist, style = MaterialTheme.typography.labelSmall)
+                        Text(value, color = Sky, style = MaterialTheme.typography.titleMedium)
+                    }
+                }
+            }
+        } else {
+            Text(location?.takeIf(String::isNotBlank) ?: "Sin ubicación asignada", color = Mist)
         }
     }
 }

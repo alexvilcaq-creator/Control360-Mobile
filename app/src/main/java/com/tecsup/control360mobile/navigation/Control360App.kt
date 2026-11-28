@@ -2,6 +2,7 @@ package com.tecsup.control360mobile.navigation
 
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -9,6 +10,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -26,6 +28,7 @@ import androidx.navigation.navArgument
 import com.tecsup.control360mobile.AppGraph
 import com.tecsup.control360mobile.R
 import com.tecsup.control360mobile.data.local.Settings
+import com.tecsup.control360mobile.data.local.WorkSiteGeocoder
 import com.tecsup.control360mobile.data.repository.Access
 import com.tecsup.control360mobile.domain.OrderStatus
 import com.tecsup.control360mobile.domain.RecentKind
@@ -51,6 +54,7 @@ private object Route {
     const val INBOX = "inbox"
     const val PROFILE = "profile"
     const val SETTINGS = "settings"
+    const val WORK_SITES = "work-sites"
     const val ORDER_LIST = "orders?status={status}"
     const val INVENTORY_LIST = "inventory?low={low}"
 
@@ -111,7 +115,8 @@ private fun PublicNavigation(access: Access.SignedOut, settings: Settings, form:
     ) { padding ->
         NavHost(
             nav, Route.WELCOME, Modifier.padding(padding).imePadding(),
-            enterTransition = { fadeIn(tween(200)) }, exitTransition = { fadeOut(tween(150)) },
+            enterTransition = { fadeIn(tween(220)) + slideInVertically(tween(220)) { it / 26 } },
+            exitTransition = { fadeOut(tween(150)) },
         ) {
             composable(Route.WELCOME) {
                 WelcomeScreen(
@@ -173,6 +178,7 @@ private fun OperationsNavigation(
                         Route.INBOX -> "Bandeja"
                         Route.PROFILE -> "Cuenta"
                         Route.SETTINGS -> "Preferencias"
+                        Route.WORK_SITES -> "Mapa"
                         else -> "Control360"
                     },
                     onBack = { nav.popBackStack() },
@@ -183,7 +189,8 @@ private fun OperationsNavigation(
     ) { padding ->
         NavHost(
             nav, Route.DASHBOARD, Modifier.padding(padding),
-            enterTransition = { fadeIn(tween(200)) }, exitTransition = { fadeOut(tween(140)) },
+            enterTransition = { fadeIn(tween(220)) + slideInVertically(tween(220)) { it / 26 } },
+            exitTransition = { fadeOut(tween(140)) },
         ) {
             composable(Route.DASHBOARD) {
                 val state: DashboardViewModel = viewModel {
@@ -198,6 +205,7 @@ private fun OperationsNavigation(
                     attendance = { nav.main(Route.ATTENDANCE) },
                     assistant = { nav.main(Route.ASSISTANT) },
                     orderDetail = { nav.navigate(Route.order(it)) },
+                    workSites = { nav.navigate(Route.WORK_SITES) },
                 )
             }
             composable(
@@ -220,7 +228,12 @@ private fun OperationsNavigation(
                 val low = it.arguments?.getBoolean("low") ?: false
                 val state: InventoryViewModel = viewModel { InventoryViewModel(repository, low) }
                 LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { state.resume() }
-                InventoryScreen(state, { nav.navigate(Route.product(it)) }, { nav.navigate(Route.SCANNER) })
+                InventoryScreen(
+                    state,
+                    open = { nav.navigate(Route.product(it)) },
+                    scanner = { nav.navigate(Route.SCANNER) },
+                    workSites = { nav.navigate(Route.WORK_SITES) },
+                )
             }
             composable(Route.PRODUCT, arguments = listOf(navArgument("id") { type = NavType.LongType })) {
                 val id = checkNotNull(it.arguments).getLong("id")
@@ -255,8 +268,15 @@ private fun OperationsNavigation(
                 ProfileScreen(
                     session, state,
                     { item -> nav.navigate(if (item.kind == RecentKind.ORDER) Route.order(item.id) else Route.product(item.id)) },
-                    { nav.navigate(Route.SETTINGS) }, logout,
+                    onSettings = { nav.navigate(Route.SETTINGS) },
+                    onWorkSites = { nav.navigate(Route.WORK_SITES) },
+                    onLogout = logout,
                 )
+            }
+            composable(Route.WORK_SITES) {
+                val context = LocalContext.current.applicationContext
+                val state: WorkSitesViewModel = viewModel { WorkSitesViewModel(graph, session, WorkSiteGeocoder(context)) }
+                WorkSitesScreen(state)
             }
             composable(Route.SETTINGS) {
                 val state: ProfileViewModel = viewModel { ProfileViewModel(graph, session) }

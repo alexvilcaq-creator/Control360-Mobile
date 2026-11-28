@@ -1,18 +1,17 @@
 package com.tecsup.control360mobile.ui.screens
 
-import androidx.compose.foundation.Image
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -35,10 +34,12 @@ internal fun DashboardScreen(
     attendance: () -> Unit,
     assistant: () -> Unit,
     orderDetail: (Long) -> Unit,
+    workSites: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     ScreenColumn(modifier) {
         DashboardHero(session)
+        WorkSitesLink(workSites)
         ContentPanel(content, refresh) { dashboard, cachedAt ->
             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 CacheNotice(cachedAt)
@@ -54,6 +55,7 @@ internal fun DashboardScreen(
                     { inventory(false) }, { inventory(true) },
                 )
                 TrendChart(dashboard.trend)
+                OrderDistribution(dashboard.statuses)
                 if (dashboard.recent.isNotEmpty()) {
                     SectionHeading("Actividad reciente", "Ver pedidos") { orders(null) }
                     Panel(padding = 12.dp) {
@@ -70,7 +72,7 @@ internal fun DashboardScreen(
                                 ) {
                                     IconTile(R.drawable.ic_orders, item.status.tint, 35.dp)
                                     RowTitle(item.code, item.customer, Modifier.weight(1f))
-                                    Tag(item.status.label, item.status.tint, dot = false)
+                                    OrderStateBadge(item.status)
                                 }
                             }
                         }
@@ -89,29 +91,11 @@ internal fun DashboardScreen(
 @Composable
 private fun DashboardHero(session: Session) {
     val firstName = session.account.name.trim().substringBefore(' ')
-    Box(
-        Modifier.fillMaxWidth().heightIn(min = 184.dp).clip(MaterialTheme.shapes.extraLarge)
-            .background(Petrol),
-    ) {
-        Image(
-            painterResource(R.drawable.warehouse_hero), null, Modifier.matchParentSize(),
-            contentScale = ContentScale.Crop,
-        )
-        Box(Modifier.matchParentSize().background(Brush.horizontalGradient(
-            listOf(Navy, Navy.copy(alpha = 0.91f), Navy.copy(alpha = 0.27f)),
-        )))
-        Column(
-            Modifier.padding(horizontal = 20.dp, vertical = 22.dp).widthIn(max = 400.dp),
-            verticalArrangement = Arrangement.spacedBy(7.dp),
-        ) {
-            Tag(if (session.isDemo) "Demostración" else session.account.role.label, Sky)
-            Text("Hola, $firstName", style = MaterialTheme.typography.headlineLarge)
-            Text(session.account.name, color = Snow, style = MaterialTheme.typography.titleSmall)
-            Text(
-                if (session.isDemo) session.account.role.label else "Centro de operaciones",
-                color = Mist, style = MaterialTheme.typography.bodyMedium,
-            )
-        }
+    IllustratedSurface(R.drawable.warehouse_hero, minimumHeight = 176.dp) {
+        Tag(if (session.isDemo) "Demostración" else session.account.role.label, Sky)
+        Text("Hola, $firstName", style = MaterialTheme.typography.headlineLarge, color = Snow)
+        Text(session.account.name, color = Snow, style = MaterialTheme.typography.titleSmall)
+        if (session.isDemo) Text(session.account.role.label, color = Mist, style = MaterialTheme.typography.bodyMedium)
     }
 }
 
@@ -175,8 +159,9 @@ private fun TrendChart(points: List<TrendPoint>) {
                             Modifier.height(64.dp).fillMaxWidth(),
                             contentAlignment = Alignment.BottomCenter,
                         ) {
+                            val barHeight by animateDpAsState((4f + 60f * point.count / max).dp, label = "altura del gráfico")
                             Box(
-                                Modifier.fillMaxWidth(0.68f).height((4f + 60f * point.count / max).dp)
+                                Modifier.fillMaxWidth(0.68f).height(barHeight)
                                     .clip(RoundedCornerShape(6.dp))
                                     .background(if (index == points.lastIndex) Emerald else Sky.copy(alpha = 0.65f)),
                             )
@@ -184,6 +169,35 @@ private fun TrendChart(points: List<TrendPoint>) {
                         Text(point.date.takeLast(2), style = MaterialTheme.typography.labelSmall, color = Mist)
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OrderDistribution(statuses: Map<OrderStatus, Int>) {
+    val counted = OrderStatus.entries.mapNotNull { status ->
+        statuses[status]?.takeIf { it > 0 }?.let { status to it }
+    }
+    if (counted.isEmpty()) return
+    Panel {
+        Text("Pedidos por estado", style = MaterialTheme.typography.titleMedium)
+        Spacer(Modifier.height(11.dp))
+        Row(
+            Modifier.fillMaxWidth().height(8.dp).clip(CircleShape),
+            horizontalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
+            counted.forEach { (status, count) ->
+                Box(Modifier.weight(count.toFloat()).fillMaxHeight().background(status.tint))
+            }
+        }
+        Spacer(Modifier.height(9.dp))
+        counted.forEach { (status, count) ->
+            Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                Glyph(status.artIcon, modifier = Modifier.size(16.dp), tint = status.tint)
+                Spacer(Modifier.width(8.dp))
+                Text(status.label, Modifier.weight(1f), color = Mist, style = MaterialTheme.typography.bodySmall)
+                Text(count.toString(), style = MaterialTheme.typography.titleSmall)
             }
         }
     }

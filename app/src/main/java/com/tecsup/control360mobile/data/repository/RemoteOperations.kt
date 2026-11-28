@@ -5,6 +5,7 @@ import com.google.gson.reflect.TypeToken
 import com.tecsup.control360mobile.data.local.OperationsCache
 import com.tecsup.control360mobile.data.remote.*
 import com.tecsup.control360mobile.domain.*
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 internal class RemoteOperations(
     private val session: Session,
@@ -13,6 +14,7 @@ internal class RemoteOperations(
     private val gson: Gson,
 ) : Control360Repository {
     private val role = session.account.role
+    private val baseUrl = session.server?.toHttpUrlOrNull()
 
     override suspend fun dashboard(): Read<Dashboard> =
         cached("dashboard") { read { dashboard().toModel(role) } }
@@ -47,7 +49,7 @@ internal class RemoteOperations(
         cached("products/$category/$lowStock/$page/$query") {
             read {
                 products(query.takeIf(String::isNotBlank), category, "low".takeIf { lowStock }, page)
-                    .toModel(ProductDto::toModel)
+                    .toModel { it.toModel(baseUrl) }
             }
         }
 
@@ -56,14 +58,14 @@ internal class RemoteOperations(
     }
 
     override suspend fun product(id: Long): Read<Product> =
-        cached("product/$id") { read { product(id).toModel() } }.also {
+        cached("product/$id") { read { product(id).toModel(baseUrl) } }.also {
             visit(RecentKind.PRODUCT, id, it.value.name)
         }
 
     override suspend fun scan(code: String): Read<Product> {
         val cleaned = code.trim()
         if (cleaned.isEmpty() || cleaned.length > 64) throw OperationError("Ingresa un código de 1 a 64 caracteres.")
-        return cached("scan/$cleaned") { read { scan(cleaned).toModel() } }.also {
+        return cached("scan/$cleaned") { read { scan(cleaned).toModel(baseUrl) } }.also {
             if (it.cachedAt == null) save("product/${it.value.id}", it.value)
         }
     }

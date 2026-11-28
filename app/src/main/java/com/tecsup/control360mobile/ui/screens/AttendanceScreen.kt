@@ -25,7 +25,11 @@ internal fun AttendanceScreen(viewModel: AttendanceViewModel, modifier: Modifier
     var review by rememberSaveable { mutableStateOf<Long?>(null) }
 
     ScreenColumn(modifier) {
-        PageTitle("Asistencia", if (viewModel.admin) "Revisa solicitudes y jornadas del personal." else "Consulta tu turno y registra solicitudes.")
+        IllustratedHeader(
+            "Asistencia",
+            if (viewModel.admin) "Solicitudes y jornadas del personal" else "Consulta tu turno y registra solicitudes.",
+            R.drawable.art_team, R.drawable.ic_attendance,
+        )
         if (!viewModel.admin) {
             ContentPanel(shift, viewModel::loadShift) { current, _ ->
                 ShiftPanel(current, action.running) { punch = it }
@@ -50,7 +54,10 @@ internal fun AttendanceScreen(viewModel: AttendanceViewModel, modifier: Modifier
         ContentPanel(state.content, viewModel::refresh) { items, _ ->
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 SectionHeading("Historial", "Actualizar") { viewModel.refresh(); viewModel.loadShift() }
-                if (items.isEmpty()) StatePanel("Sin registros", "Los registros aparecerán aquí cuando estén disponibles.", R.drawable.ic_history)
+                if (items.isEmpty()) StatePanel(
+                    "Sin registros de asistencia", "Las solicitudes y jornadas guardadas aparecerán aquí.",
+                    R.drawable.ic_attendance,
+                )
                 items.forEach { item ->
                     when (item) {
                         is AttendanceItem.Request -> RequestCard(

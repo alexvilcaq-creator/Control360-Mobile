@@ -8,7 +8,12 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.google.gson.Gson
+import com.google.gson.reflect.TypeToken
+import com.tecsup.control360mobile.domain.OperationError
+import com.tecsup.control360mobile.domain.WorkSite
 import java.io.IOException
+import java.security.MessageDigest
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -95,6 +100,40 @@ internal class Preferences(context: Context) {
         WidgetSnapshot(scope, it[widgetPending] ?: 0, it[widgetLow] ?: 0, time)
     }
 
+    fun workSites(scope: String) = store.data.map { readSites(it[workSiteKey(scope)]) }
+
+    suspend fun saveWorkSite(scope: String, site: WorkSite) {
+        val key = workSiteKey(scope)
+        store.edit { values ->
+            val sites = readSites(values[key]).toMutableList()
+            val index = sites.indexOfFirst { it.id == site.id }
+            if (index >= 0) {
+                sites[index] = site
+            } else {
+                if (sites.size >= 30) throw OperationError("Puedes guardar hasta 30 ubicaciones en esta cuenta.")
+                sites.add(site)
+            }
+            values[key] = siteJson.toJson(sites)
+        }
+    }
+
+    suspend fun removeWorkSite(scope: String, id: String) {
+        val key = workSiteKey(scope)
+        store.edit { values ->
+            val remaining = readSites(values[key]).filterNot { it.id == id }
+            if (remaining.isEmpty()) values.remove(key)
+            else values[key] = siteJson.toJson(remaining)
+        }
+    }
+
+    private fun readSites(json: String?): List<WorkSite> =
+        if (json.isNullOrEmpty()) emptyList() else siteJson.fromJson<List<WorkSite>>(json, siteListType).orEmpty()
+
+    private fun workSiteKey(scope: String) = stringPreferencesKey(
+        "work_sites_" + MessageDigest.getInstance("SHA-256")
+            .digest(scope.toByteArray()).joinToString("") { "%02x".format(it) },
+    )
+
     suspend fun clearAccount() {
         store.edit {
             it.remove(alerts)
@@ -109,6 +148,8 @@ internal class Preferences(context: Context) {
     }
 
     private companion object {
+        val siteJson = Gson()
+        val siteListType = object : TypeToken<List<WorkSite>>() {}.type
         val server = stringPreferencesKey("server")
         val assistantPath = stringPreferencesKey("assistant_path")
         val alerts = booleanPreferencesKey("alerts")
