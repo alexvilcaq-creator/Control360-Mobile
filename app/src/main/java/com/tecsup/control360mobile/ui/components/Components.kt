@@ -43,9 +43,9 @@ import java.util.Locale
 internal fun Glyph(
     @DrawableRes icon: Int,
     description: String? = null,
-    modifier: Modifier = Modifier.size(22.dp),
+    modifier: Modifier = Modifier,
     tint: Color = LocalContentColor.current,
-) = Icon(painterResource(icon), description, modifier, tint)
+) = Icon(painterResource(icon), description, modifier.size(22.dp), tint)
 
 @Composable
 internal fun IconTile(
@@ -200,10 +200,9 @@ internal fun InfoLine(
     text: String,
     icon: Int = R.drawable.ic_info,
     tint: Color = Sky,
-    modifier: Modifier = Modifier,
 ) {
     Row(
-        modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium)
+        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium)
             .background(tint.copy(alpha = 0.08f))
             .border(1.dp, tint.copy(alpha = 0.20f), MaterialTheme.shapes.medium).padding(12.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),

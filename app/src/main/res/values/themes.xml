@@ -3,6 +3,5 @@
         <item name="android:windowBackground">#071B29</item>
         <item name="android:colorAccent">#23D69A</item>
         <item name="android:windowLightStatusBar">false</item>
-        <item name="android:windowLightNavigationBar">false</item>
     </style>
 </resources>

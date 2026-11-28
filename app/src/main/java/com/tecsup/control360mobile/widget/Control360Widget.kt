@@ -91,8 +91,8 @@ internal class Control360Widget : GlanceAppWidget() {
 class Control360WidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = Control360Widget()
 
-    override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
-        super.onUpdate(context, manager, ids)
+    override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
+        super.onUpdate(context, appWidgetManager, appWidgetIds)
         (context.applicationContext as Control360Application).graph.work.syncNow()
     }
 }

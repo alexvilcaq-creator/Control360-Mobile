@@ -1,6 +1,5 @@
 package com.tecsup.control360mobile.navigation
 
-import androidx.annotation.DrawableRes
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.core.tween
@@ -61,7 +60,7 @@ private object Route {
     fun inventoryAlerts() = "inventory?low=true"
 }
 
-private enum class MainTab(val route: String, val label: String, @DrawableRes val icon: Int) {
+private enum class MainTab(val route: String, val label: String, val icon: Int) {
     HOME(Route.DASHBOARD, "Inicio", R.drawable.ic_home),
     ORDERS(Route.ORDERS, "Pedidos", R.drawable.ic_orders),
     INVENTORY(Route.INVENTORY, "Inventario", R.drawable.ic_inventory),
