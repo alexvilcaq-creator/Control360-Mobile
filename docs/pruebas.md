@@ -10,13 +10,28 @@
 | `DemoNavigationTest` | Prueba instrumentada de bienvenida, navegación a pedidos y estado de IA en demostración. |
 | `RoomCacheTest` | Prueba instrumentada de separación por cuenta, actualización de consultas y limpieza de Room. |
 
-El test de integración de Retrofit solo se habilita para un Django desechable en HTTPS en loopback. Prepara el esquema del repositorio web y carga cuentas y pedidos de demostración. Registra las dos extensiones y deja sin configurar la clave de Gemini para comprobar el estado pendiente. Los datos desechables se modifican durante la prueba.
+El test de integración de Retrofit solo se habilita para un Django desechable en HTTPS en loopback. Prepara el esquema del repositorio web y carga cuentas y pedidos de demostración. Registra las dos extensiones y deja sin configurar la clave de Gemini para comprobar el estado pendiente. Los datos desechables se modifican durante la prueba. Restablece la base de demostración antes de repetir el escenario completo.
 
 - `CONTROL360_TEST_URL` contiene la base HTTPS de loopback.
 - `CONTROL360_TEST_CA` apunta al certificado de confianza del servidor local, usado exclusivamente por el cliente de pruebas.
 - `CONTROL360_TEST_LOGINS` apunta a un archivo privado con una línea `usuario:contraseña` por cuenta de demo. Se usan `demo_warehouse` y `demo_admin`.
 
-Con esas variables configuradas ejecuta `bash gradlew :app:testDebugUnitTest`. Para las pruebas instrumentadas usa un equipo de pruebas sin sesión de producción y ejecuta `bash gradlew :app:connectedDebugAndroidTest`. Para las pruebas Python usa el entorno Django con las extensiones registradas, añade `integration/django` al `PYTHONPATH` y ejecuta `python manage.py test test_mobile_extensions` usando las rutas del módulo de prueba.
+Con esas variables configuradas ejecuta `bash gradlew :app:testDebugUnitTest`. Para las pruebas instrumentadas usa un equipo de pruebas sin sesión de producción y ejecuta `bash gradlew :app:connectedDebugAndroidTest`. Para las pruebas Python añade `integration/django` al `PYTHONPATH` de la misma instalación de Django. Usa un módulo de URLs de pruebas que conserve las rutas de Django y cargue las extensiones directamente desde esa carpeta. Registra estas rutas bajo `ROOT_URLCONF` del entorno de pruebas.
+
+```python
+from django.urls import path
+from config.urls import urlpatterns as backend_patterns
+from control360_assistant import assistant
+from control360_push import device
+
+urlpatterns = [
+    *backend_patterns,
+    path("api/v1/mobile/assistant/", assistant),
+    path("api/v1/mobile/device/", device),
+]
+```
+
+Ejecuta `python manage.py test test_mobile_extensions` desde el backend desechable.
 
 ## Validación en un teléfono
 
@@ -35,4 +50,12 @@ Con esas variables configuradas ejecuta `bash gradlew :app:testDebugUnitTest`. P
 
 ## Alcance de la verificación en la nube
 
-La compilación del APK instrumentado comprueba que se pueden empaquetar Compose Test y las pruebas de Room. La ejecución de la interfaz, la cámara, el widget y las notificaciones del sistema requiere un dispositivo Android disponible. El código de ejemplo se decodificó con ZXing en la JVM. Las respuestas de Gemini y el envío de FCM sobre proyectos externos requieren configuración y credenciales de esos proyectos.
+Verificación realizada en la nube con JDK 25 y SDK 37.
+
+- Gradle compiló el APK de depuración y el APK instrumentado. La firma del APK principal pasó la verificación.
+- Pasaron las seis pruebas JVM. La prueba con Django por HTTPS verificó login, restauración, roles, aceptación de un pedido, ajuste de stock, búsqueda por código, solicitud y aprobación de asistencia, notificaciones y cierre de sesión.
+- Pasaron las cuatro pruebas Django de las extensiones. El cliente recibió el estado pendiente de Gemini y verificó el registro y revocación de un dispositivo de prueba. Se usó una respuesta controlada para comprobar el procesamiento del proveedor.
+- Lint terminó con cero errores y diez advertencias. Se verificó también que el plugin de Google Services procesa una configuración de prueba. El APK de entrega se compiló después de retirar ese archivo.
+- ZXing decodificó el EAN-13 de demostración en la JVM.
+
+Las pruebas instrumentadas, la cámara, el widget y las notificaciones del sistema requieren un dispositivo Android disponible. En la nube, ADB no pudo arrancar porque su directorio de usuario era de solo lectura y no había un teléfono conectado. La validación de Gemini y la entrega FCM requieren un proyecto externo configurado y autorizado.
