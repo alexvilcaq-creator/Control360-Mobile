@@ -1,0 +1,324 @@
+package com.tecsup.control360mobile.navigation
+
+import androidx.annotation.DrawableRes
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavHostController
+import androidx.navigation.NavType
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import com.tecsup.control360mobile.AppGraph
+import com.tecsup.control360mobile.R
+import com.tecsup.control360mobile.data.local.Settings
+import com.tecsup.control360mobile.data.repository.Access
+import com.tecsup.control360mobile.domain.OrderStatus
+import com.tecsup.control360mobile.domain.RecentKind
+import com.tecsup.control360mobile.domain.Role
+import com.tecsup.control360mobile.domain.Session
+import com.tecsup.control360mobile.ui.components.*
+import com.tecsup.control360mobile.ui.screens.*
+import com.tecsup.control360mobile.ui.theme.*
+import com.tecsup.control360mobile.viewmodel.*
+
+private object Route {
+    const val WELCOME = "welcome"
+    const val LOGIN = "login"
+    const val SERVER = "server"
+    const val DASHBOARD = "dashboard"
+    const val ORDERS = "orders"
+    const val INVENTORY = "inventory"
+    const val ATTENDANCE = "attendance"
+    const val ASSISTANT = "assistant"
+    const val ORDER = "order/{id}"
+    const val PRODUCT = "product/{id}"
+    const val SCANNER = "scanner"
+    const val INBOX = "inbox"
+    const val PROFILE = "profile"
+    const val SETTINGS = "settings"
+    const val ORDER_LIST = "orders?status={status}"
+    const val INVENTORY_LIST = "inventory?low={low}"
+
+    fun order(id: Long) = "order/$id"
+    fun product(id: Long) = "product/$id"
+    fun orders(status: OrderStatus) = "orders?status=${status.code}"
+    fun inventoryAlerts() = "inventory?low=true"
+}
+
+private enum class MainTab(val route: String, val label: String, @DrawableRes val icon: Int) {
+    HOME(Route.DASHBOARD, "Inicio", R.drawable.ic_home),
+    ORDERS(Route.ORDERS, "Pedidos", R.drawable.ic_orders),
+    INVENTORY(Route.INVENTORY, "Inventario", R.drawable.ic_inventory),
+    ATTENDANCE(Route.ATTENDANCE, "Asistencia", R.drawable.ic_attendance),
+    ASSISTANT(Route.ASSISTANT, "IA", R.drawable.ic_ai),
+}
+
+@Composable
+internal fun Control360App(graph: AppGraph, openInbox: Boolean, consumeInbox: () -> Unit) {
+    val model: AppViewModel = viewModel { AppViewModel(graph) }
+    val access by model.access.collectAsStateWithLifecycle()
+    val settings by model.settings.collectAsStateWithLifecycle()
+    val form by model.form.collectAsStateWithLifecycle()
+
+    when (val state = access) {
+        Access.Checking -> Box(
+            Modifier.fillMaxSize().background(Navy).safeDrawingPadding(),
+            contentAlignment = Alignment.Center,
+        ) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(15.dp),
+            ) {
+                BrandMark(66.dp)
+                Text("Control360 Móvil", style = MaterialTheme.typography.titleLarge)
+                CircularProgressIndicator(Modifier.size(23.dp), strokeWidth = 2.dp)
+            }
+        }
+        is Access.SignedOut -> PublicNavigation(state, settings, form, model)
+        is Access.Active -> key(state.session) {
+            OperationsNavigation(graph, state.session, settings, model::logout, openInbox, consumeInbox)
+        }
+    }
+}
+
+@Composable
+private fun PublicNavigation(access: Access.SignedOut, settings: Settings, form: FormStatus, model: AppViewModel) {
+    val nav = rememberNavController()
+    val current by nav.currentBackStackEntryAsState()
+    Scaffold(
+        containerColor = Navy,
+        topBar = {
+            val route = current?.destination?.route
+            if (route == Route.LOGIN || route == Route.SERVER) {
+                Header(if (route == Route.LOGIN) "Acceso" else "Configuración", onBack = { model.clearError(); nav.popBackStack() })
+            }
+        },
+    ) { padding ->
+        NavHost(
+            nav, Route.WELCOME, Modifier.padding(padding).imePadding(),
+            enterTransition = { fadeIn(tween(200)) }, exitTransition = { fadeOut(tween(150)) },
+        ) {
+            composable(Route.WELCOME) {
+                WelcomeScreen(
+                    { model.clearError(); nav.navigate(Route.LOGIN) },
+                    { model.demo(Role.WAREHOUSE) },
+                    form, form.error ?: access.message,
+                    { model.restore() }.takeIf { access.retry },
+                )
+            }
+            composable(Route.LOGIN) {
+                LoginScreen(
+                    settings, form, model::login,
+                    { model.clearError(); nav.navigate(Route.SERVER) },
+                    model::demo,
+                )
+            }
+            composable(Route.SERVER) {
+                ServerScreen(settings, form, { url, ai ->
+                    model.configure(url, ai) { nav.popBackStack() }
+                })
+            }
+        }
+    }
+}
+
+@Composable
+private fun OperationsNavigation(
+    graph: AppGraph,
+    session: Session,
+    settings: Settings,
+    logout: () -> Unit,
+    openInbox: Boolean,
+    consumeInbox: () -> Unit,
+) {
+    val nav = rememberNavController()
+    val repository = remember(session) { graph.repository(session) }
+    val entry by nav.currentBackStackEntryAsState()
+    val route = entry?.destination?.route?.substringBefore('?') ?: Route.DASHBOARD
+    val primary = MainTab.entries.find { it.route == route }
+
+    LaunchedEffect(openInbox, nav) {
+        if (openInbox) {
+            nav.navigate(Route.INBOX) { launchSingleTop = true }
+            consumeInbox()
+        }
+    }
+
+    Scaffold(
+        containerColor = Navy,
+        topBar = {
+            if (primary != null) {
+                OperationsHeader(session, { nav.navigate(Route.INBOX) }, { nav.navigate(Route.PROFILE) })
+            } else {
+                Header(
+                    when (route) {
+                        Route.ORDER -> "Detalle del pedido"
+                        Route.PRODUCT -> "Ficha del producto"
+                        Route.SCANNER -> "Lector de códigos"
+                        Route.INBOX -> "Bandeja"
+                        Route.PROFILE -> "Cuenta"
+                        Route.SETTINGS -> "Preferencias"
+                        else -> "Control360"
+                    },
+                    onBack = { nav.popBackStack() },
+                )
+            }
+        },
+        bottomBar = { if (primary != null) NavigationTabs(primary) { nav.main(it.route) } },
+    ) { padding ->
+        NavHost(
+            nav, Route.DASHBOARD, Modifier.padding(padding),
+            enterTransition = { fadeIn(tween(200)) }, exitTransition = { fadeOut(tween(140)) },
+        ) {
+            composable(Route.DASHBOARD) {
+                val state: DashboardViewModel = viewModel {
+                    DashboardViewModel(repository) { graph.publishSummary(session, it) }
+                }
+                val content by state.content.collectAsStateWithLifecycle()
+                LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { state.refresh() }
+                DashboardScreen(
+                    session, content, state::refresh,
+                    orders = { nav.main(Route.ORDERS) },
+                    inventory = { nav.main(Route.INVENTORY) },
+                    attendance = { nav.main(Route.ATTENDANCE) },
+                    assistant = { nav.main(Route.ASSISTANT) },
+                    orderDetail = { nav.navigate(Route.order(it)) },
+                )
+            }
+            composable(
+                Route.ORDER_LIST,
+                arguments = listOf(navArgument("status") { type = NavType.StringType; nullable = true; defaultValue = null }),
+            ) {
+                val status = it.arguments?.getString("status")?.let(OrderStatus::fromCode)?.takeUnless { it == OrderStatus.UNKNOWN }
+                val state: OrdersViewModel = viewModel { OrdersViewModel(repository, status) }
+                LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { state.resume() }
+                OrdersScreen(state, { nav.navigate(Route.order(it)) })
+            }
+            composable(Route.ORDER, arguments = listOf(navArgument("id") { type = NavType.LongType })) {
+                val id = checkNotNull(it.arguments).getLong("id")
+                val state: OrderViewModel = viewModel { OrderViewModel(repository, id) }
+                OrderDetailScreen(state)
+            }
+            composable(
+                Route.INVENTORY_LIST, arguments = listOf(navArgument("low") { type = NavType.BoolType; defaultValue = false }),
+            ) {
+                val low = it.arguments?.getBoolean("low") ?: false
+                val state: InventoryViewModel = viewModel { InventoryViewModel(repository, low) }
+                LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { state.resume() }
+                InventoryScreen(state, { nav.navigate(Route.product(it)) }, { nav.navigate(Route.SCANNER) })
+            }
+            composable(Route.PRODUCT, arguments = listOf(navArgument("id") { type = NavType.LongType })) {
+                val id = checkNotNull(it.arguments).getLong("id")
+                val state: ProductViewModel = viewModel { ProductViewModel(repository, id) }
+                ProductDetailScreen(state, session.account.role == Role.ADMIN)
+            }
+            composable(Route.SCANNER) {
+                val state: ScannerViewModel = viewModel { ScannerViewModel(repository) }
+                ScannerScreen(state, { nav.navigate(Route.product(it)) })
+            }
+            composable(Route.ATTENDANCE) {
+                val state: AttendanceViewModel = viewModel { AttendanceViewModel(repository, session.account.role == Role.ADMIN) }
+                AttendanceScreen(state)
+            }
+            composable(Route.ASSISTANT) {
+                val state: AssistantViewModel = viewModel { AssistantViewModel(repository) }
+                AssistantScreen(state, settings.assistantPath, session.isDemo, { nav.navigate(Route.SETTINGS) })
+            }
+            composable(Route.INBOX) {
+                val state: NoticesViewModel = viewModel { NoticesViewModel(repository) }
+                NoticesScreen(state, { notice ->
+                    when {
+                        notice.orderId != null -> nav.navigate(Route.order(notice.orderId))
+                        notice.productId != null -> nav.navigate(Route.product(notice.productId))
+                        notice.kind.startsWith("attendance_") -> nav.main(Route.ATTENDANCE)
+                    }
+                })
+            }
+            composable(Route.PROFILE) {
+                val state: ProfileViewModel = viewModel { ProfileViewModel(graph, session) }
+                LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { state.refresh() }
+                ProfileScreen(
+                    session, state,
+                    { item -> nav.navigate(if (item.kind == RecentKind.ORDER) Route.order(item.id) else Route.product(item.id)) },
+                    { nav.navigate(Route.SETTINGS) }, logout,
+                )
+            }
+            composable(Route.SETTINGS) {
+                val state: ProfileViewModel = viewModel { ProfileViewModel(graph, session) }
+                SettingsScreen(session, settings, state)
+            }
+        }
+    }
+}
+
+private fun NavHostController.main(route: String) {
+    navigate(route) {
+        popUpTo(Route.DASHBOARD)
+        launchSingleTop = true
+    }
+}
+
+@Composable
+private fun Header(title: String, onBack: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().background(Navy).statusBarsPadding().heightIn(min = 54.dp)
+            .padding(horizontal = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconButton(onBack) { Glyph(R.drawable.ic_back, "Volver", tint = Sky) }
+        Text(title, style = MaterialTheme.typography.titleMedium, color = Snow)
+    }
+}
+
+@Composable
+private fun OperationsHeader(session: Session, inbox: () -> Unit, profile: () -> Unit) {
+    Column(Modifier.fillMaxWidth().background(Navy).statusBarsPadding()) {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(start = 20.dp, end = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(9.dp),
+        ) {
+            BrandMark(36.dp)
+            Text("Control360", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+            if (session.isDemo) Tag("Demo", Sky, dot = false)
+            IconButton(inbox) { Glyph(R.drawable.ic_notifications, "Notificaciones", tint = Mist) }
+            IconButton(profile) { Avatar(session.account.name, 34.dp) }
+        }
+        HorizontalDivider(color = Border.copy(alpha = 0.55f))
+    }
+}
+
+@Composable
+private fun NavigationTabs(current: MainTab, go: (MainTab) -> Unit) {
+    Column {
+        HorizontalDivider(color = Border.copy(alpha = 0.58f))
+        NavigationBar(containerColor = Navy) {
+            MainTab.entries.forEach { destination ->
+                NavigationBarItem(
+                    selected = destination == current,
+                    onClick = { if (destination != current) go(destination) },
+                    icon = { Glyph(destination.icon) },
+                    label = { Text(destination.label, style = MaterialTheme.typography.labelSmall, maxLines = 1) },
+                    colors = NavigationBarItemDefaults.colors(
+                        selectedIconColor = Emerald, selectedTextColor = Emerald, indicatorColor = PanelHigh,
+                        unselectedIconColor = Mist, unselectedTextColor = Mist,
+                    ),
+                )
+            }
+        }
+    }
+}

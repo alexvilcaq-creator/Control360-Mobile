@@ -48,6 +48,10 @@ internal open class PagedViewModel<F, T>(
 
     fun refresh() = loadFirst()
 
+    fun resume() {
+        if (request?.isActive != true) loadFirst()
+    }
+
     fun filters(value: F, debounce: Boolean = false) {
         if (value == _state.value.filters) return
         _state.value = PagedUi(value)
