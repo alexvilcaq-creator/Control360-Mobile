@@ -1,4 +1,4 @@
 <resources>
-    <string name="app_name">Control360Mobile</string>
+    <string name="app_name">Control360 Móvil</string>
     <string name="home_greeting">Hello %1$s!</string>
 </resources>

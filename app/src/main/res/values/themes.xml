@@ -1,5 +1,8 @@
-<?xml version="1.0" encoding="utf-8"?>
 <resources>
-
-    <style name="Theme.Control360Mobile" parent="android:Theme.Material.Light.NoActionBar" />
+    <style name="Theme.Control360Mobile" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#071B29</item>
+        <item name="android:colorAccent">#23D69A</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
 </resources>
