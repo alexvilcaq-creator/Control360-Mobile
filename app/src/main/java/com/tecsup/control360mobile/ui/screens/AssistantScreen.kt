@@ -1,0 +1,126 @@
+package com.tecsup.control360mobile.ui.screens
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.tecsup.control360mobile.R
+import com.tecsup.control360mobile.domain.AiScope
+import com.tecsup.control360mobile.ui.components.*
+import com.tecsup.control360mobile.ui.theme.*
+import com.tecsup.control360mobile.viewmodel.AssistantViewModel
+
+@Composable
+internal fun AssistantScreen(
+    viewModel: AssistantViewModel,
+    path: String,
+    demo: Boolean,
+    configure: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val list = rememberLazyListState()
+    var question by rememberSaveable { mutableStateOf("") }
+    val configured = !demo && path.isNotBlank()
+    val example = when (state.scope) {
+        AiScope.INVENTORY -> "¿Qué productos necesitan reposición?"
+        AiScope.ORDERS -> "¿Qué pedidos deberían prepararse primero?"
+        AiScope.WAREHOUSE -> "Resume la situación del almacén."
+    }
+
+    LaunchedEffect(state.messages.size, state.waiting, state.error) {
+        val last = list.layoutInfo.totalItemsCount - 1
+        if (state.messages.isNotEmpty() && last >= 0) list.animateScrollToItem(last)
+    }
+
+    Box(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        Column(
+            Modifier.widthIn(max = 720.dp).fillMaxSize().imePadding().padding(horizontal = 20.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(11.dp),
+        ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconTile(R.drawable.ic_ai, Emerald, 50.dp)
+                PageTitle("Control360 IA")
+            }
+            if (!configured) {
+                StatePanel(
+                    "Configuración pendiente",
+                    if (demo) "El asistente necesita una sesión real y el servicio Gemini habilitado en el servidor."
+                    else "Habilita la extensión de Gemini en Control360 y registra su ruta en el perfil.",
+                    R.drawable.ic_ai, Sky, "Ver configuración".takeUnless { demo },
+                    configure.takeUnless { demo },
+                )
+            } else {
+                FilterRow {
+                    AiScope.entries.forEach { scope ->
+                        SelectFilter(scope.label, scope == state.scope) { viewModel.scope(scope) }
+                    }
+                }
+                LazyColumn(
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    state = list, verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    if (state.messages.isEmpty()) {
+                        item {
+                            Panel(color = PanelHigh) {
+                                Text("¿Qué quieres revisar?", style = MaterialTheme.typography.titleLarge)
+                                Text("Consulta datos autorizados de Control360 con Gemini.", color = Mist)
+                                TextButton({ question = example }, contentPadding = PaddingValues(horizontal = 2.dp)) {
+                                    Text(example)
+                                }
+                            }
+                        }
+                    }
+                    items(state.messages) { message ->
+                        Box(
+                            Modifier.fillMaxWidth(),
+                            contentAlignment = if (message.model == null) Alignment.CenterEnd else Alignment.CenterStart,
+                        ) {
+                            Panel(
+                                Modifier.fillMaxWidth(if (message.model == null) 0.88f else 1f),
+                                color = if (message.model == null) PanelHigh else Petrol,
+                                padding = 14.dp,
+                            ) {
+                                if (message.model != null) {
+                                    Text("Gemini · ${message.model}", style = MaterialTheme.typography.labelMedium, color = Emerald)
+                                    Spacer(Modifier.height(6.dp))
+                                }
+                                Text(message.text, style = MaterialTheme.typography.bodyMedium)
+                            }
+                        }
+                    }
+                    if (state.waiting) {
+                        item { InfoLine("Consultando datos y generando una respuesta…", R.drawable.ic_ai) }
+                    }
+                    state.error?.let { error ->
+                        item {
+                            if (state.missing) StatePanel(
+                                "Configuración pendiente", error, R.drawable.ic_warning, Amber, "Ver configuración", configure,
+                            ) else InfoLine(error, R.drawable.ic_warning, Amber)
+                        }
+                    }
+                }
+                OutlinedTextField(
+                    question, { question = it.take(600) }, Modifier.fillMaxWidth(),
+                    label = { Text("Pregunta sobre tus operaciones") }, maxLines = 3,
+                    enabled = !state.waiting,
+                    trailingIcon = {
+                        IconButton(
+                            {
+                                viewModel.send(question, path)
+                                question = ""
+                            }, enabled = question.isNotBlank() && !state.waiting,
+                        ) { Glyph(R.drawable.ic_send, "Enviar pregunta", tint = Emerald) }
+                    },
+                )
+            }
+        }
+    }
+}

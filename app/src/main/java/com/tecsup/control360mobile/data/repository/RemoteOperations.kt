@@ -104,7 +104,12 @@ internal class RemoteOperations(
         val products = if (scope == AiScope.ORDERS) emptyList() else
             read { products(null, null, "low", 1).results.map { it.id } }
         val request = AssistantInputDto(question, AssistantFocusDto(scope.code, orders, products))
-        val response = write { ask(route, request) }
+        val response = try {
+            write { ask(route, request) }
+        } catch (error: OperationError) {
+            if (error.status == 404 || error.status == 424) throw AssistantNotConfigured()
+            throw error
+        }
         if (response.answer.isBlank()) throw OperationError("El servicio no devolvió una respuesta de IA.")
         return AssistantAnswer(response.answer, response.model)
     }
