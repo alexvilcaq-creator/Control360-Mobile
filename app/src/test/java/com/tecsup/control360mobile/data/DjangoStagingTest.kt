@@ -5,6 +5,8 @@ import com.tecsup.control360mobile.data.remote.*
 import com.tecsup.control360mobile.domain.OperationError
 import com.tecsup.control360mobile.domain.OrderAction
 import com.tecsup.control360mobile.domain.OrderStatus
+import com.tecsup.control360mobile.domain.Punch
+import com.tecsup.control360mobile.domain.RequestStatus
 import com.tecsup.control360mobile.domain.Role
 import java.io.File
 import java.net.Proxy
@@ -63,6 +65,10 @@ class DjangoStagingTest {
         assertNotNull(state.shift)
         warehouse.read { attendanceRequests(1, null).results.map(AttendanceRequestDto::toModel) }
         warehouse.read { attendanceRecords(1).results.map(AttendanceRecordDto::toModel) }
+        assertTrue("Usa una ficha y jornada de prueba disponible", state.canRequest)
+        val punch = if (state.open) Punch.OUT else Punch.IN
+        val submitted = warehouse.write { punch(PunchDto(punch.code)).toModel() }
+        assertEquals(RequestStatus.PENDING, submitted.status)
 
         val event = warehouse.read { notices(1).results.firstOrNull() }
         event?.let { warehouse.write { markRead(it.id) } }
@@ -78,6 +84,10 @@ class DjangoStagingTest {
 
         val admin = client(MemoryCookies())
         assertEquals(Role.ADMIN, admin.login("demo_admin", credentials.getValue("demo_admin")).role)
+        val decision = admin.write { decide(submitted.id, DecisionDto("approved", "")).toModel() }
+        assertEquals(RequestStatus.APPROVED, decision.status)
+        val updatedShift = warehouse.read { attendanceState().toModel() }
+        assertEquals(punch == Punch.IN, updatedShift.open)
         val workers = admin.read { workers(1).results }
         assertTrue(workers.any { it.role == "warehouse" && it.active })
         val newBalance = admin.write { adjustStock(product.id, MovementInputDto(1, "Prueba de contrato móvil")) }

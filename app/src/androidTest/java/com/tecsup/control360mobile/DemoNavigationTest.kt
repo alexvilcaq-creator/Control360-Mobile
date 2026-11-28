@@ -2,6 +2,7 @@ package com.tecsup.control360mobile
 
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -17,13 +18,21 @@ class DemoNavigationTest {
 
     @Test
     fun warehouseDemoOpensAnOrderAndShowsTheAssistantConfigurationState() {
+        waitFor("Explorar demostración")
         compose.onNodeWithText("Explorar demostración").performScrollTo().performClick()
+        waitFor("Hola, Alex")
         compose.onNodeWithText("Hola, Alex").assertIsDisplayed()
         compose.onNodeWithText("Pedidos", substring = false).performClick()
+        waitFor("PED-1084")
         compose.onNodeWithText("PED-1084").performScrollTo().performClick()
+        waitFor("Productos y cantidades")
         compose.onNodeWithText("Productos y cantidades").performScrollTo().assertIsDisplayed()
         compose.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
         compose.onNodeWithText("IA", substring = false).performClick()
+        waitFor("Configuración pendiente")
         compose.onNodeWithText("Configuración pendiente").assertIsDisplayed()
+    }
+    private fun waitFor(text: String) {
+        compose.waitUntil(8_000) { compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
     }
 }
