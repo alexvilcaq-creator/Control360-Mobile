@@ -163,13 +163,15 @@ internal class DemoOperations(
         Read(product)
     }
 
-    override suspend fun adjustStock(id: Long, delta: Int, reason: String): Unit = local {
+    override suspend fun adjustStock(id: Long, delta: Int, reason: String): StockAdjustment = local {
         if (role != Role.ADMIN) throw OperationError("Solo administración puede ajustar el stock.")
         val index = store.products.indexOfFirst { it.id == id }
         val product = store.products.getOrNull(index) ?: notFound()
         val stock = product.stock.toLong() + delta
         if (stock !in 0..Int.MAX_VALUE.toLong()) throw OperationError("El stock quedaría fuera del rango permitido.")
-        store.products[index] = product.copy(stock = stock.toInt(), updated = now().toString())
+        val movement = StockAdjustment(stock.toInt(), now().toString())
+        store.products[index] = product.copy(stock = movement.balance, updated = movement.created)
+        movement
     }
 
     override suspend fun attendanceState(): AttendanceState = local { attendance() }

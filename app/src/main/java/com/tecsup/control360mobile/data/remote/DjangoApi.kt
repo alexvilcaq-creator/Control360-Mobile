@@ -156,7 +156,10 @@ internal data class ProductDto(
 )
 
 internal data class MovementInputDto(val delta: Int, val reason: String)
-internal data class MovementDto(val id: Long)
+internal data class MovementDto(
+    val balance: Int,
+    @SerializedName("created_at") val created: String,
+)
 
 internal data class DashboardDto(
     val pending: Int,

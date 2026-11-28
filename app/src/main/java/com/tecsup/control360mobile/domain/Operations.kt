@@ -102,6 +102,8 @@ data class Product(
     val lowStock: Boolean get() = stock <= minimum
 }
 
+data class StockAdjustment(val balance: Int, val created: String)
+
 data class TrendPoint(val date: String, val count: Int)
 
 data class Dashboard(

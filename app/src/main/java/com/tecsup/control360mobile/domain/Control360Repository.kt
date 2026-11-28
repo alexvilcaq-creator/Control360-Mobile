@@ -17,7 +17,7 @@ interface Control360Repository {
     suspend fun categories(): Read<List<Category>>
     suspend fun product(id: Long): Read<Product>
     suspend fun scan(code: String): Read<Product>
-    suspend fun adjustStock(id: Long, delta: Int, reason: String)
+    suspend fun adjustStock(id: Long, delta: Int, reason: String): StockAdjustment
 
     suspend fun attendanceState(): AttendanceState
     suspend fun attendanceRequests(page: Int, status: RequestStatus?): Page<AttendanceRequest>

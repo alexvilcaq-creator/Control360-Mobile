@@ -68,9 +68,11 @@ internal class RemoteOperations(
         }
     }
 
-    override suspend fun adjustStock(id: Long, delta: Int, reason: String) {
+    override suspend fun adjustStock(id: Long, delta: Int, reason: String): StockAdjustment {
         if (role != Role.ADMIN) throw OperationError("Solo administración puede ajustar el stock.")
-        write { adjustStock(id, MovementInputDto(delta, reason.trim())) }
+        return write {
+            adjustStock(id, MovementInputDto(delta, reason.trim())).let { StockAdjustment(it.balance, it.created) }
+        }
     }
 
     override suspend fun attendanceState(): AttendanceState = read { attendanceState().toModel() }
