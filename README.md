@@ -19,7 +19,8 @@ El modo demostración funciona sin servidor. Los cambios que hagas allí se mant
 | Acceso | Bienvenida animada, autenticación con Django, restauración y cierre de sesión, servidor configurable. |
 | Inicio | Métricas de pedidos e inventario, tendencia de siete días, actividad y accesos con filtros. |
 | Pedidos | Búsqueda por código, cliente o SKU, filtros, ficha, productos, historial y transiciones autorizadas por el servidor. |
-| Inventario | Categorías, alertas por stock bajo, ficha, ubicación, escáner con cámara y ajuste de existencias para administración. |
+| Inventario | Fotos con Coil, alertas por stock bajo, ficha con zona, pasillo y estante, escáner y ajuste de existencias para administración. |
+| Mapa de ubicaciones | Tiendas, sucursales y almacenes guardados en el dispositivo. Incluye marcadores en Maps Compose y la acción **Cómo llegar**. |
 | Asistencia | Estado del turno, solicitudes de entrada y salida, historial de jornadas y aprobación o rechazo por administración. |
 | Avisos | Bandeja de Django, lectura individual o total, sincronización diferida y recordatorios opcionales de pausa. |
 | Perfil | Cuenta, consultas recientes, permisos de avisos y configuración de servicios. |
@@ -28,7 +29,7 @@ El modo demostración funciona sin servidor. Los cambios que hagas allí se mant
 
 ## Tecnologías y arquitectura
 
-**Kotlin**, **Jetpack Compose**, **Material 3** y **Navigation Compose** componen la interfaz. Los **ViewModels** coordinan eventos y publican un **StateFlow** que la pantalla observa según su ciclo de vida. **Retrofit**, **OkHttp** y **Gson** hablan con Django REST, **Room** conserva consultas de lectura y **DataStore** guarda preferencias. **WorkManager** ejecuta trabajo diferido, **Glance** renderiza el widget y **ZXing** lee los códigos. Firebase Cloud Messaging es opcional.
+**Kotlin**, **Jetpack Compose**, **Material 3** y **Navigation Compose** componen la interfaz. Los **ViewModels** coordinan eventos y publican un **StateFlow** que la pantalla observa según su ciclo de vida. **Retrofit**, **OkHttp** y **Gson** hablan con Django REST, **Room** conserva consultas de lectura y **DataStore** guarda preferencias. **WorkManager** ejecuta trabajo diferido, **Glance** renderiza el widget, **ZXing** lee los códigos, **Coil** carga las imágenes y **Maps Compose** muestra las ubicaciones. Firebase Cloud Messaging es opcional.
 
 ```text
 ui/ y navigation/       Pantallas, componentes, tema y rutas
@@ -49,6 +50,7 @@ El repositorio entrega al ViewModel el resultado de cada lectura o acción. El s
 - **Control360**. Usa el servidor Django del [proyecto web](https://github.com/alexvilcaq-creator/Control360). El [contrato e instrucciones de HTTPS](docs/integracion.md#servidor-control360) explican los endpoints y la conexión desde un teléfono.
 - **Gemini**. Instala la [extensión Django](integration/django/control360_assistant.py) y configura la clave en el servidor. Sigue [la guía de Gemini](docs/integracion.md#control360-ia-con-gemini).
 - **Firebase Cloud Messaging**. La app sincroniza avisos de Django con WorkManager. Para avisos push opcionales, usa [la guía de Firebase](docs/integracion.md#firebase-cloud-messaging-opcional).
+- **Google Maps**. Registra una ubicación comercial en la app. La clave Android para el mapa integrado se configura localmente. [Diseño, fotos y guía de Maps](docs/visual-mapas.md)
 
 ## Validación
 
