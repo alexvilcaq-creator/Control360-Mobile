@@ -1,0 +1,231 @@
+package com.tecsup.control360mobile.data.remote
+
+import com.google.gson.annotations.SerializedName
+import retrofit2.http.Body
+import retrofit2.http.GET
+import retrofit2.http.Headers
+import retrofit2.http.POST
+import retrofit2.http.Path
+import retrofit2.http.Query
+import retrofit2.http.Url
+
+private const val API = "api/v1/"
+
+internal interface DjangoApi {
+    @GET(API + "auth/csrf/")
+    suspend fun csrf(): CsrfDto
+
+    @POST(API + "auth/login/")
+    suspend fun login(@Body request: CredentialsDto): LoginDto
+
+    @Headers("Cache-Control: no-cache")
+    @GET(API + "auth/me/")
+    suspend fun me(): UserDto
+
+    @POST(API + "auth/logout/")
+    suspend fun logout()
+
+    @GET(API + "dashboard/")
+    suspend fun dashboard(): DashboardDto
+
+    @GET(API + "orders/")
+    suspend fun orders(
+        @Query("search") search: String?,
+        @Query("status") status: String?,
+        @Query("page") page: Int,
+    ): PageDto<OrderDto>
+
+    @GET(API + "orders/{id}/")
+    suspend fun order(@Path("id") id: Long): OrderDto
+
+    @POST(API + "orders/{id}/transition/")
+    suspend fun transition(@Path("id") id: Long, @Body request: TransitionDto): OrderDto
+
+    @GET(API + "workers/")
+    suspend fun workers(@Query("page") page: Int): PageDto<WorkerDto>
+
+    @GET(API + "products/")
+    suspend fun products(
+        @Query("search") search: String?,
+        @Query("category") category: Long?,
+        @Query("stock") stock: String?,
+        @Query("page") page: Int,
+    ): PageDto<ProductDto>
+
+    @GET(API + "products/{id}/")
+    suspend fun product(@Path("id") id: Long): ProductDto
+
+    @GET(API + "products/scan/")
+    suspend fun scan(@Query("code") code: String): ProductDto
+
+    @POST(API + "products/{id}/movements/")
+    suspend fun adjustStock(@Path("id") id: Long, @Body request: MovementInputDto): MovementDto
+
+    @GET(API + "categories/")
+    suspend fun categories(@Query("page") page: Int): PageDto<CategoryDto>
+
+    @GET(API + "attendance/state/")
+    suspend fun attendanceState(): AttendanceStateDto
+
+    @GET(API + "attendance-requests/")
+    suspend fun attendanceRequests(
+        @Query("page") page: Int,
+        @Query("status") status: String?,
+    ): PageDto<AttendanceRequestDto>
+
+    @GET(API + "attendance/")
+    suspend fun attendanceRecords(@Query("page") page: Int): PageDto<AttendanceRecordDto>
+
+    @POST(API + "attendance/punch/")
+    suspend fun punch(@Body request: PunchDto): AttendanceRequestDto
+
+    @POST(API + "attendance-requests/{id}/decide/")
+    suspend fun decide(@Path("id") id: Long, @Body request: DecisionDto): AttendanceRequestDto
+
+    @GET(API + "notifications/")
+    suspend fun notices(@Query("page") page: Int): PageDto<NoticeDto>
+
+    @POST(API + "notifications/{id}/read/")
+    suspend fun markRead(@Path("id") id: Long)
+
+    @POST(API + "notifications/read-all/")
+    suspend fun markAllRead()
+
+    @POST
+    suspend fun ask(@Url path: String, @Body request: AssistantInputDto): AssistantDto
+}
+
+internal data class PageDto<T>(val count: Int, val next: String?, val results: List<T>)
+internal data class CsrfDto(val csrfToken: String)
+internal data class CredentialsDto(val username: String, val password: String)
+internal data class LoginDto(val user: UserDto, val csrfToken: String)
+internal data class UserDto(val id: Long, val username: String, val name: String, val role: String)
+internal data class TransitionDto(
+    val action: String,
+    @SerializedName("worker_id") val workerId: Long?,
+    val note: String?,
+)
+
+internal data class OrderDto(
+    val id: Long,
+    @SerializedName("customer_name") val customer: String,
+    @SerializedName("seller_name") val seller: String,
+    @SerializedName("assignee_name") val assignee: String?,
+    val status: String,
+    val total: String,
+    @SerializedName("created_at") val created: String,
+    @SerializedName("updated_at") val updated: String,
+    val actions: List<String>,
+    val items: List<OrderItemDto>?,
+    val history: List<OrderEventDto>?,
+)
+
+internal data class OrderItemDto(
+    @SerializedName("product") val productId: Long,
+    val sku: String,
+    val name: String,
+    val quantity: Int,
+    val location: String?,
+)
+
+internal data class OrderEventDto(
+    val id: Long,
+    val actor: String?,
+    val status: String,
+    val note: String?,
+    @SerializedName("created_at") val created: String,
+)
+
+internal data class WorkerDto(val id: Long, val name: String, val role: String, val active: Boolean)
+internal data class CategoryDto(val id: Long, val name: String)
+
+internal data class ProductDto(
+    val id: Long,
+    val sku: String,
+    val barcode: String?,
+    val name: String,
+    val description: String,
+    @SerializedName("category") val categoryId: Long,
+    @SerializedName("category_name") val category: String,
+    @SerializedName("location_label") val location: String?,
+    val stock: Int,
+    @SerializedName("minimum_stock") val minimum: Int,
+    val price: String,
+    @SerializedName("is_active") val active: Boolean,
+    @SerializedName("updated_at") val updated: String,
+)
+
+internal data class MovementInputDto(val delta: Int, val reason: String)
+internal data class MovementDto(val id: Long)
+
+internal data class DashboardDto(
+    val pending: Int,
+    val products: Int,
+    @SerializedName("low_stock") val lowStock: Int,
+    val statuses: List<StatusCountDto>,
+    val trend: List<TrendDto>,
+    val recent: List<OrderDto>,
+)
+
+internal data class StatusCountDto(val status: String, val count: Int)
+internal data class TrendDto(val date: String, val count: Int)
+
+internal data class AttendanceStateDto(
+    val linked: Boolean,
+    val schedule: ShiftDto?,
+    val open: Boolean,
+    val pending: Boolean,
+    @SerializedName("can_request") val canRequest: Boolean,
+)
+
+internal data class ShiftDto(
+    val name: String,
+    @SerializedName("starts_at") val starts: String,
+    @SerializedName("ends_at") val ends: String,
+    @SerializedName("working_today") val workingToday: Boolean,
+)
+
+internal data class AttendanceRequestDto(
+    val id: Long,
+    @SerializedName("worker_name") val worker: String,
+    @SerializedName("shift_name") val shift: String,
+    @SerializedName("date") val day: String,
+    val action: String,
+    val status: String,
+    @SerializedName("requested_at") val requested: String,
+    @SerializedName("decided_at") val decided: String?,
+    val reviewer: String?,
+    val note: String?,
+)
+
+internal data class AttendanceRecordDto(
+    val id: Long,
+    @SerializedName("worker_name") val worker: String,
+    @SerializedName("shift_name") val shift: String,
+    @SerializedName("date") val day: String,
+    @SerializedName("clock_in") val clockIn: String,
+    @SerializedName("clock_out") val clockOut: String?,
+)
+
+internal data class PunchDto(val action: String)
+internal data class DecisionDto(val decision: String, val note: String)
+
+internal data class NoticeDto(
+    val id: Long,
+    val kind: String,
+    val message: String,
+    @SerializedName("order") val orderId: Long?,
+    @SerializedName("product") val productId: Long?,
+    @SerializedName("created_at") val created: String,
+    @SerializedName("read_at") val readAt: String?,
+)
+
+internal data class AssistantInputDto(val question: String, val focus: AssistantFocusDto)
+
+internal data class AssistantFocusDto(
+    val scope: String,
+    @SerializedName("order_ids") val orderIds: List<Long>,
+    @SerializedName("product_ids") val productIds: List<Long>,
+)
+
+internal data class AssistantDto(val answer: String, val model: String)
