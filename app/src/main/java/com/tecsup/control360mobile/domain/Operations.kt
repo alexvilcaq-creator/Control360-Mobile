@@ -1,0 +1,193 @@
+package com.tecsup.control360mobile.domain
+
+enum class Role(val code: String, val label: String) {
+    ADMIN("admin", "Administración"),
+    SELLER("seller", "Ventas"),
+    WAREHOUSE("warehouse", "Almacén");
+
+    companion object {
+        fun fromCode(code: String): Role = entries.firstOrNull { it.code == code }
+            ?: throw OperationError("El servidor devolvió un rol no compatible.")
+    }
+}
+
+data class Account(val id: Long, val username: String, val name: String, val role: Role)
+
+data class Session(val account: Account, val server: String? = null) {
+    val isDemo: Boolean get() = server == null
+    val scope: String get() = "${server ?: "demo"}#${account.id}"
+}
+
+enum class OrderStatus(val code: String, val label: String) {
+    PENDING("pending", "Pendiente"),
+    ACCEPTED("accepted", "Aceptado"),
+    PREPARING("preparing", "En preparación"),
+    READY("ready", "Listo"),
+    DELIVERED("delivered", "Entregado"),
+    CANCELLED("cancelled", "Cancelado"),
+    UNKNOWN("", "Estado desconocido");
+
+    companion object {
+        fun fromCode(code: String): OrderStatus = entries.firstOrNull { it.code == code } ?: UNKNOWN
+    }
+}
+
+enum class OrderAction(val code: String, val label: String, val status: OrderStatus) {
+    ACCEPT("accept", "Aceptar pedido", OrderStatus.ACCEPTED),
+    ASSIGN("assign", "Asignar operario", OrderStatus.ACCEPTED),
+    PREPARE("prepare", "Iniciar preparación", OrderStatus.PREPARING),
+    READY("ready", "Marcar como listo", OrderStatus.READY),
+    DELIVER("deliver", "Confirmar entrega", OrderStatus.DELIVERED),
+    CANCEL("cancel", "Cancelar pedido", OrderStatus.CANCELLED);
+
+    fun allows(role: Role): Boolean = when (this) {
+        ACCEPT -> role == Role.WAREHOUSE
+        ASSIGN -> role == Role.ADMIN
+        PREPARE, READY -> role != Role.SELLER
+        DELIVER, CANCEL -> role != Role.WAREHOUSE
+    }
+}
+
+data class Order(
+    val id: Long,
+    val customer: String,
+    val seller: String,
+    val assignee: String?,
+    val status: OrderStatus,
+    val total: String,
+    val created: String,
+    val updated: String,
+    val actions: List<OrderAction> = emptyList(),
+    val items: List<OrderItem> = emptyList(),
+    val history: List<OrderEvent> = emptyList(),
+) {
+    val code: String get() = "PED-${id.toString().padStart(4, '0')}"
+}
+
+data class OrderItem(
+    val productId: Long,
+    val sku: String,
+    val name: String,
+    val quantity: Int,
+    val location: String?,
+)
+
+data class OrderEvent(
+    val id: Long,
+    val status: OrderStatus,
+    val actor: String?,
+    val note: String?,
+    val created: String,
+)
+
+data class Worker(val id: Long, val name: String)
+
+data class Category(val id: Long, val name: String)
+
+data class Product(
+    val id: Long,
+    val sku: String,
+    val barcode: String?,
+    val name: String,
+    val description: String,
+    val category: String,
+    val categoryId: Long,
+    val location: String?,
+    val stock: Int,
+    val minimum: Int,
+    val price: String,
+    val active: Boolean,
+    val updated: String,
+) {
+    val lowStock: Boolean get() = stock <= minimum
+}
+
+data class TrendPoint(val date: String, val count: Int)
+
+data class Dashboard(
+    val pending: Int,
+    val preparing: Int,
+    val products: Int,
+    val lowStock: Int,
+    val statuses: Map<OrderStatus, Int>,
+    val trend: List<TrendPoint>,
+    val recent: List<Order>,
+)
+
+enum class Punch(val code: String, val label: String) {
+    IN("in", "Entrada"), OUT("out", "Salida");
+
+    companion object {
+        fun fromCode(code: String): Punch = entries.firstOrNull { it.code == code }
+            ?: throw OperationError("El servidor devolvió un tipo de asistencia no compatible.")
+    }
+}
+
+enum class RequestStatus(val code: String, val label: String) {
+    PENDING("pending", "Pendiente"), APPROVED("approved", "Aprobada"), REJECTED("rejected", "Rechazada");
+
+    companion object {
+        fun fromCode(code: String): RequestStatus = entries.firstOrNull { it.code == code }
+            ?: throw OperationError("El servidor devolvió un estado de asistencia no compatible.")
+    }
+}
+
+data class Shift(val name: String, val starts: String, val ends: String, val workingToday: Boolean)
+data class AttendanceState(
+    val linked: Boolean,
+    val shift: Shift?,
+    val open: Boolean,
+    val pending: Boolean,
+    val canRequest: Boolean,
+)
+
+data class AttendanceRequest(
+    val id: Long,
+    val worker: String,
+    val shift: String,
+    val day: String,
+    val punch: Punch,
+    val status: RequestStatus,
+    val requested: String,
+    val decided: String?,
+    val reviewer: String?,
+    val note: String?,
+)
+
+data class AttendanceRecord(
+    val id: Long,
+    val worker: String,
+    val shift: String,
+    val day: String,
+    val clockIn: String,
+    val clockOut: String?,
+)
+
+data class Notice(
+    val id: Long,
+    val kind: String,
+    val message: String,
+    val orderId: Long?,
+    val productId: Long?,
+    val created: String,
+    val readAt: String?,
+)
+
+data class Page<T>(val items: List<T>, val count: Int, val hasNext: Boolean)
+data class Read<out T>(val value: T, val cachedAt: Long? = null)
+enum class RecentKind { ORDER, PRODUCT }
+data class Recent(val kind: RecentKind, val id: Long, val title: String)
+
+enum class AiScope(val code: String, val label: String) {
+    INVENTORY("inventory", "Inventario"),
+    ORDERS("orders", "Pedidos"),
+    WAREHOUSE("warehouse", "Almacén"),
+}
+
+data class AssistantAnswer(val text: String, val model: String)
+
+open class OperationError(message: String, val status: Int? = null, cause: Throwable? = null) :
+    Exception(message, cause)
+
+class AssistantNotConfigured :
+    OperationError("Configura la ruta de Control360 IA y habilita Gemini en el servidor.")
