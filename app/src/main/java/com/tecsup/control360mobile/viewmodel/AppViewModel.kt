@@ -9,8 +9,10 @@ import com.tecsup.control360mobile.domain.Role
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 internal data class FormStatus(val busy: Boolean = false, val error: String? = null)
 
@@ -37,11 +39,14 @@ internal class AppViewModel(private val graph: AppGraph) : ViewModel() {
         graph.sessions.configure(server, ai)
     }
 
-    fun configAssistant(path: String, onSaved: () -> Unit) = submit(onSaved) {
-        graph.sessions.configureAssistant(path)
+    fun logout() = submit {
+        val active = graph.sessions.current
+        val path = graph.preferences.settings.first().pushPath
+        if (active != null && path.isNotEmpty()) {
+            withTimeoutOrNull(3_000L) { attempt { graph.push.unregister(active, path) } }
+        }
+        graph.sessions.signOut()
     }
-
-    fun logout() = submit { graph.sessions.signOut() }
 
     fun clearError() {
         if (!_form.value.busy) _form.value = FormStatus()

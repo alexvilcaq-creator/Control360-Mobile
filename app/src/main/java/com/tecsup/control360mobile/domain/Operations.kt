@@ -15,7 +15,7 @@ data class Account(val id: Long, val username: String, val name: String, val rol
 
 data class Session(val account: Account, val server: String? = null) {
     val isDemo: Boolean get() = server == null
-    val scope: String get() = "${server ?: "demo"}#${account.id}"
+    val scope: String get() = "${server ?: "demo"}#${account.id}:${account.role.code}"
 }
 
 enum class OrderStatus(val code: String, val label: String) {

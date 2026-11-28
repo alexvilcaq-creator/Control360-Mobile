@@ -30,8 +30,8 @@ internal fun DashboardScreen(
     session: Session,
     content: Content<Dashboard>,
     refresh: () -> Unit,
-    orders: () -> Unit,
-    inventory: () -> Unit,
+    orders: (OrderStatus?) -> Unit,
+    inventory: (Boolean) -> Unit,
     attendance: () -> Unit,
     assistant: () -> Unit,
     orderDetail: (Long) -> Unit,
@@ -46,16 +46,16 @@ internal fun DashboardScreen(
                 MetricPair(
                     "Pedidos pendientes", dashboard.pending, R.drawable.ic_orders, Amber,
                     "En preparación", dashboard.preparing, R.drawable.ic_work, Sky,
-                    orders, orders,
+                    { orders(OrderStatus.PENDING) }, { orders(OrderStatus.PREPARING) },
                 )
                 MetricPair(
                     "Productos activos", dashboard.products, R.drawable.ic_inventory, Emerald,
                     "Alertas de stock", dashboard.lowStock, R.drawable.ic_warning, Coral,
-                    inventory, inventory,
+                    { inventory(false) }, { inventory(true) },
                 )
                 TrendChart(dashboard.trend)
                 if (dashboard.recent.isNotEmpty()) {
-                    SectionHeading("Actividad reciente", "Ver pedidos", orders)
+                    SectionHeading("Actividad reciente", "Ver pedidos") { orders(null) }
                     Panel(padding = 12.dp) {
                         dashboard.recent.take(4).forEachIndexed { index, item ->
                             if (index > 0) HorizontalDivider(color = Border.copy(alpha = 0.60f))

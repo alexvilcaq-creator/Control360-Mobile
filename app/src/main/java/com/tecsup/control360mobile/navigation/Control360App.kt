@@ -10,6 +10,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -192,8 +194,8 @@ private fun OperationsNavigation(
                 LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { state.refresh() }
                 DashboardScreen(
                     session, content, state::refresh,
-                    orders = { nav.main(Route.ORDERS) },
-                    inventory = { nav.main(Route.INVENTORY) },
+                    orders = { nav.main(it?.let(Route::orders) ?: Route.ORDERS) },
+                    inventory = { alerts -> nav.main(if (alerts) Route.inventoryAlerts() else Route.INVENTORY) },
                     attendance = { nav.main(Route.ATTENDANCE) },
                     assistant = { nav.main(Route.ASSISTANT) },
                     orderDetail = { nav.navigate(Route.order(it)) },
@@ -296,7 +298,9 @@ private fun OperationsHeader(session: Session, inbox: () -> Unit, profile: () ->
             Text("Control360", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
             if (session.isDemo) Tag("Demo", Sky, dot = false)
             IconButton(inbox) { Glyph(R.drawable.ic_notifications, "Notificaciones", tint = Mist) }
-            IconButton(profile) { Avatar(session.account.name, 34.dp) }
+            IconButton(profile, Modifier.semantics { contentDescription = "Perfil y ajustes" }) {
+                Avatar(session.account.name, 34.dp)
+            }
         }
         HorizontalDivider(color = Border.copy(alpha = 0.55f))
     }

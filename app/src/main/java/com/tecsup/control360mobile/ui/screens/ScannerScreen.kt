@@ -34,9 +34,13 @@ internal fun ScannerScreen(viewModel: ScannerViewModel, open: (Long) -> Unit, mo
     var code by rememberSaveable { mutableStateOf("") }
     var warning by remember { mutableStateOf<String?>(null) }
     val scanner = rememberLauncherForActivityResult(ScanContract()) { response ->
-        response.contents?.trim()?.take(64)?.takeIf(String::isNotEmpty)?.let {
-            code = it
-            viewModel.scan(it)
+        response.contents?.trim()?.takeIf(String::isNotEmpty)?.let {
+            if (it.length > 64) {
+                warning = "El código supera los 64 caracteres admitidos."
+            } else {
+                code = it
+                viewModel.scan(it)
+            }
         }
     }
     val launchCamera: () -> Unit = {
