@@ -175,7 +175,7 @@ data class Notice(
     val readAt: String?,
 )
 
-data class Page<T>(val items: List<T>, val count: Int, val hasNext: Boolean)
+data class Page<out T>(val items: List<T>, val count: Int, val hasNext: Boolean)
 data class Read<out T>(val value: T, val cachedAt: Long? = null)
 enum class RecentKind { ORDER, PRODUCT }
 data class Recent(val kind: RecentKind, val id: Long, val title: String)
