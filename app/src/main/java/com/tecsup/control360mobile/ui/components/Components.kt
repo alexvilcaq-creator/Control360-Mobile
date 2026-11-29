@@ -4,12 +4,7 @@ import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -17,6 +12,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -171,6 +168,21 @@ internal fun ScreenColumn(
 }
 
 @Composable
+internal fun ScreenList(
+    modifier: Modifier = Modifier,
+    content: LazyListScope.() -> Unit,
+) {
+    Box(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        LazyColumn(
+            modifier = Modifier.widthIn(max = 760.dp).fillMaxSize(),
+            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            content = content,
+        )
+    }
+}
+
+@Composable
 internal fun SearchBox(value: String, onChange: (String) -> Unit, hint: String) {
     OutlinedTextField(
         value, { onChange(it.take(100)) },
@@ -271,21 +283,14 @@ internal fun <T> ContentPanel(
 
 @Composable
 private fun LoadingPanel() {
-    val transition = rememberInfiniteTransition(label = "indicador de carga")
-    val alpha by transition.animateFloat(
-        initialValue = .45f,
-        targetValue = .86f,
-        animationSpec = infiniteRepeatable(tween(950), RepeatMode.Reverse),
-        label = "pulso de carga",
-    )
     Panel(padding = 18.dp) {
         Column(verticalArrangement = Arrangement.spacedBy(11.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 CircularProgressIndicator(Modifier.size(19.dp), strokeWidth = 2.dp)
                 Text("Cargando…", color = Mist, style = MaterialTheme.typography.bodyMedium)
             }
-            Box(Modifier.fillMaxWidth(.9f).height(12.dp).background(PanelHigh.copy(alpha = alpha), CircleShape))
-            Box(Modifier.fillMaxWidth(.58f).height(12.dp).background(PanelHigh.copy(alpha = alpha), CircleShape))
+            Box(Modifier.fillMaxWidth(.9f).height(12.dp).background(PanelHigh, CircleShape))
+            Box(Modifier.fillMaxWidth(.58f).height(12.dp).background(PanelHigh, CircleShape))
         }
     }
 }

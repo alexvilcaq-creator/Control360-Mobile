@@ -4,6 +4,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -20,35 +21,56 @@ import com.tecsup.control360mobile.R
 import com.tecsup.control360mobile.domain.*
 import com.tecsup.control360mobile.ui.components.*
 import com.tecsup.control360mobile.ui.theme.*
+import com.tecsup.control360mobile.viewmodel.Content
 import com.tecsup.control360mobile.viewmodel.OrderViewModel
 import com.tecsup.control360mobile.viewmodel.OrdersViewModel
 
 @Composable
 internal fun OrdersScreen(viewModel: OrdersViewModel, open: (Long) -> Unit, modifier: Modifier = Modifier) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    ScreenColumn(modifier) {
-        IllustratedHeader(
-            "Pedidos", "Sigue la preparación y la entrega.",
-            R.drawable.art_dispatch, R.drawable.ic_orders,
-        )
-        SearchBox(state.filters.query, { viewModel.filters(state.filters.copy(query = it), true) }, "Pedido, cliente o SKU")
-        FilterRow {
-            SelectFilter("Todos", state.filters.status == null) { viewModel.filters(state.filters.copy(status = null)) }
-            OrderStatus.entries.filter { it != OrderStatus.UNKNOWN }.forEach { status ->
-                SelectFilter(status.label, state.filters.status == status) {
-                    viewModel.filters(state.filters.copy(status = status))
+    ScreenList(modifier) {
+        item("header") {
+            IllustratedHeader(
+                "Pedidos", "Sigue la preparación y la entrega.",
+                R.drawable.art_dispatch, R.drawable.ic_orders,
+            )
+        }
+        item("search") {
+            SearchBox(state.filters.query, { viewModel.filters(state.filters.copy(query = it), true) }, "Pedido, cliente o SKU")
+        }
+        item("filters") {
+            FilterRow {
+                SelectFilter("Todos", state.filters.status == null) { viewModel.filters(state.filters.copy(status = null)) }
+                OrderStatus.entries.filter { it != OrderStatus.UNKNOWN }.forEach { status ->
+                    SelectFilter(status.label, state.filters.status == status) {
+                        viewModel.filters(state.filters.copy(status = status))
+                    }
                 }
             }
         }
-        ContentPanel(state.content, viewModel::refresh) { list, cachedAt ->
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                CacheNotice(cachedAt)
-                SectionHeading("${state.total} pedidos", "Actualizar", viewModel::refresh)
-                if (list.isEmpty()) {
-                    StatePanel("Sin pedidos", "Cambia la búsqueda o el filtro para ver otros resultados.", R.drawable.ic_orders)
+        when (val content = state.content) {
+            is Content.Ready -> {
+                item("summary") {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        CacheNotice(content.cachedAt)
+                        SectionHeading("${state.total} pedidos", "Actualizar", viewModel::refresh)
+                    }
                 }
-                list.forEach { order -> OrderCard(order) { open(order.id) } }
-                MoreButton(state.nextPage != null, state.loadingMore, state.moreError, viewModel::more)
+                if (content.data.isEmpty()) {
+                    item("empty") {
+                        StatePanel("Sin pedidos", "Cambia la búsqueda o el filtro para ver otros resultados.", R.drawable.ic_orders)
+                    }
+                }
+                items(content.data.distinctBy { it.id }, key = { it.id }, contentType = { "order" }) { order ->
+                    OrderCard(order) { open(order.id) }
+                }
+                item("more") {
+                    MoreButton(state.nextPage != null, state.loadingMore, state.moreError, viewModel::more)
+                }
+            }
+
+            Content.Loading, is Content.Failed -> item("status") {
+                ContentPanel(content, viewModel::refresh) { _, _ -> }
             }
         }
     }

@@ -3,7 +3,6 @@ package com.tecsup.control360mobile.ui.components
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -23,9 +22,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import coil3.compose.AsyncImage
 import com.tecsup.control360mobile.R
 import com.tecsup.control360mobile.domain.OrderStatus
 import com.tecsup.control360mobile.ui.theme.*
@@ -59,8 +58,8 @@ internal fun IllustratedSurface(
             .clip(shape).background(Navy).border(1.dp, Border.copy(alpha = .75f), shape),
         contentAlignment = Alignment.CenterStart,
     ) {
-        Image(
-            painterResource(artwork), null, Modifier.matchParentSize(),
+        AsyncImage(
+            model = artwork, contentDescription = null, modifier = Modifier.matchParentSize(),
             contentScale = ContentScale.Crop, alignment = Alignment.CenterEnd,
         )
         Box(Modifier.matchParentSize().background(Brush.horizontalGradient(

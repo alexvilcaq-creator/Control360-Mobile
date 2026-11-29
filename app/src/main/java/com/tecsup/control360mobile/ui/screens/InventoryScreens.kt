@@ -2,6 +2,7 @@ package com.tecsup.control360mobile.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
@@ -30,43 +31,67 @@ internal fun InventoryScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val categories by viewModel.categories.collectAsStateWithLifecycle()
-    ScreenColumn(modifier) {
-        IllustratedHeader(
-            "Inventario", "Existencias y ubicaciones en el almacén",
-            R.drawable.warehouse_hero, R.drawable.ic_inventory,
-        )
-        Panel(onClick = scanner, color = PanelHigh) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                IconTile(R.drawable.ic_scan, Emerald, 45.dp)
-                RowTitle("Escanear código", "Consulta por código de barras o SKU", Modifier.weight(1f))
-                Glyph(R.drawable.ic_next, tint = Emerald)
+    ScreenList(modifier) {
+        item("header") {
+            IllustratedHeader(
+                "Inventario", "Existencias y ubicaciones en el almacén",
+                R.drawable.warehouse_hero, R.drawable.ic_inventory,
+            )
+        }
+        item("scan") {
+            Panel(onClick = scanner, color = PanelHigh) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    IconTile(R.drawable.ic_scan, Emerald, 45.dp)
+                    RowTitle("Escanear código", "Consulta por código de barras o SKU", Modifier.weight(1f))
+                    Glyph(R.drawable.ic_next, tint = Emerald)
+                }
             }
         }
-        SectionHeading("Catálogo", "Ubicaciones", workSites)
-        SearchBox(state.filters.query, { viewModel.filters(state.filters.copy(query = it), true) }, "Producto, SKU o código")
-        FilterRow {
-            SelectFilter("Stock bajo", state.filters.low) { viewModel.filters(state.filters.copy(low = !state.filters.low)) }
-            SelectFilter("Todas las categorías", state.filters.category == null) {
-                viewModel.filters(state.filters.copy(category = null))
-            }
-            (categories as? Content.Ready)?.data?.forEach { category ->
-                SelectFilter(category.name, state.filters.category == category.id) {
-                    viewModel.filters(state.filters.copy(category = category.id))
+        item("catalog") { SectionHeading("Catálogo", "Ubicaciones", workSites) }
+        item("search") {
+            SearchBox(state.filters.query, { viewModel.filters(state.filters.copy(query = it), true) }, "Producto, SKU o código")
+        }
+        item("filters") {
+            FilterRow {
+                SelectFilter("Stock bajo", state.filters.low) { viewModel.filters(state.filters.copy(low = !state.filters.low)) }
+                SelectFilter("Todas las categorías", state.filters.category == null) {
+                    viewModel.filters(state.filters.copy(category = null))
+                }
+                (categories as? Content.Ready)?.data?.forEach { category ->
+                    SelectFilter(category.name, state.filters.category == category.id) {
+                        viewModel.filters(state.filters.copy(category = category.id))
+                    }
                 }
             }
         }
         if (categories is Content.Failed) {
-            OutlinedButton(viewModel::loadCategories) { Text("Recargar categorías") }
+            item("categories-error") {
+                OutlinedButton(viewModel::loadCategories) { Text("Recargar categorías") }
+            }
         }
-        ContentPanel(state.content, viewModel::refresh) { products, cachedAt ->
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                CacheNotice(cachedAt)
-                SectionHeading("${state.total} productos", "Actualizar", viewModel::refresh)
-                if (products.isEmpty()) {
-                    StatePanel("Sin productos", "Prueba otro nombre, SKU o filtro.", R.drawable.ic_inventory)
+        when (val content = state.content) {
+            is Content.Ready -> {
+                item("summary") {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        CacheNotice(content.cachedAt)
+                        SectionHeading("${state.total} productos", "Actualizar", viewModel::refresh)
+                    }
                 }
-                products.forEach { item -> ProductCard(item) { open(item.id) } }
-                MoreButton(state.nextPage != null, state.loadingMore, state.moreError, viewModel::more)
+                if (content.data.isEmpty()) {
+                    item("empty") {
+                        StatePanel("Sin productos", "Prueba otro nombre, SKU o filtro.", R.drawable.ic_inventory)
+                    }
+                }
+                items(content.data.distinctBy { it.id }, key = { it.id }, contentType = { "product" }) { product ->
+                    ProductCard(product) { open(product.id) }
+                }
+                item("more") {
+                    MoreButton(state.nextPage != null, state.loadingMore, state.moreError, viewModel::more)
+                }
+            }
+
+            Content.Loading, is Content.Failed -> item("status") {
+                ContentPanel(content, viewModel::refresh) { _, _ -> }
             }
         }
     }

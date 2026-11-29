@@ -3,7 +3,6 @@ package com.tecsup.control360mobile.ui.screens
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.slideInVertically
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.KeyboardActions
@@ -17,12 +16,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import coil3.compose.AsyncImage
 import com.tecsup.control360mobile.R
 import com.tecsup.control360mobile.data.local.Settings
 import com.tecsup.control360mobile.domain.Role
@@ -53,8 +52,8 @@ internal fun WelcomeScreen(
                     Modifier.fillMaxWidth().heightIn(max = 340.dp).aspectRatio(1.5f)
                         .clip(MaterialTheme.shapes.extraLarge),
                 ) {
-                    Image(
-                        painterResource(R.drawable.art_storefront), null, Modifier.matchParentSize(),
+                    AsyncImage(
+                        model = R.drawable.art_storefront, contentDescription = null, modifier = Modifier.matchParentSize(),
                         contentScale = ContentScale.Crop,
                     )
                     Box(Modifier.matchParentSize().background(Brush.verticalGradient(
