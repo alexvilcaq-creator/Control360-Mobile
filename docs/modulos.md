@@ -25,6 +25,16 @@ flowchart LR
 | Avisos | Los cambios se leen del buzón de Django. WorkManager controla la sincronización periódica y las pausas. Las notificaciones de bloqueo reservan los detalles para la vista privada. |
 | IA | El cliente prepara un conjunto acotado de identificadores y el servidor reconstruye el contexto con sus permisos. La clave y la llamada al proveedor permanecen en Django. |
 
+## Perfiles en Android
+
+| Perfil | Funciones |
+| --- | --- |
+| Administración | Consulta todos los pedidos, asigna operarios, ajusta stock, revisa solicitudes de asistencia e incidencias y consulta o anula cobros. |
+| Ventas | Consulta sus pedidos y cobros, registra pagos recibidos, confirma entregas, consulta el catálogo activo y solicita su entrada o salida. |
+| Almacén | Acepta pedidos pendientes, filtra sus asignados, inicia y confirma la preparación, consulta ubicaciones internas, reporta incidencias y solicita su entrada o salida. |
+
+Para cambiar de perfil en la demo, cierra sesión y elige un rol en **Iniciar sesión → Probar con datos de ejemplo**. Los cambios de prueba se comparten entre los perfiles mientras el proceso sigue en ejecución. Cada perfil ve los registros que le corresponden. En una cuenta real, Django determina qué registros y acciones están disponibles.
+
 ## Laboratorio 13 · Animaciones
 
 | API | Lugar para mostrar en el celular |

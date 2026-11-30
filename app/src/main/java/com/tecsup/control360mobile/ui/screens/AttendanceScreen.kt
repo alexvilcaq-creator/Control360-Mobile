@@ -26,7 +26,7 @@ internal fun AttendanceScreen(viewModel: AttendanceViewModel, modifier: Modifier
 
     ScreenColumn(modifier) {
         IllustratedHeader(
-            "Asistencia",
+            if (viewModel.admin) "Asistencia del personal" else "Mi asistencia",
             if (viewModel.admin) "Solicitudes y jornadas del personal" else "Consulta tu turno y registra solicitudes.",
             R.drawable.art_team, R.drawable.ic_attendance,
         )
@@ -39,10 +39,10 @@ internal fun AttendanceScreen(viewModel: AttendanceViewModel, modifier: Modifier
         action.error?.let { InfoLine(it, R.drawable.ic_warning, Coral) }
         if (action.running) LinearProgressIndicator(Modifier.fillMaxWidth())
         FilterRow {
-            SelectFilter("Solicitudes", state.filters.tab == AttendanceTab.REQUESTS) {
+            SelectFilter(if (viewModel.admin) "Solicitudes" else "Mis solicitudes", state.filters.tab == AttendanceTab.REQUESTS) {
                 viewModel.filters(state.filters.copy(tab = AttendanceTab.REQUESTS))
             }
-            SelectFilter("Jornadas", state.filters.tab == AttendanceTab.RECORDS) {
+            SelectFilter(if (viewModel.admin) "Jornadas" else "Mis jornadas", state.filters.tab == AttendanceTab.RECORDS) {
                 viewModel.filters(state.filters.copy(tab = AttendanceTab.RECORDS))
             }
             if (viewModel.admin && state.filters.tab == AttendanceTab.REQUESTS) {

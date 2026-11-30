@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import com.tecsup.control360mobile.R
 import com.tecsup.control360mobile.domain.Dashboard
 import com.tecsup.control360mobile.domain.OrderStatus
+import com.tecsup.control360mobile.domain.Role
 import com.tecsup.control360mobile.domain.Session
 import com.tecsup.control360mobile.domain.TrendPoint
 import com.tecsup.control360mobile.ui.components.*
@@ -29,35 +30,90 @@ internal fun DashboardScreen(
     session: Session,
     content: Content<Dashboard>,
     refresh: () -> Unit,
-    orders: (OrderStatus?) -> Unit,
+    orders: (OrderStatus?, Boolean) -> Unit,
     inventory: (Boolean) -> Unit,
     attendance: () -> Unit,
     assistant: () -> Unit,
     orderDetail: (Long) -> Unit,
     workSites: () -> Unit,
+    scanner: () -> Unit,
+    payments: () -> Unit,
+    incidents: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val role = session.account.role
     ScreenColumn(modifier) {
         DashboardHero(session)
-        WorkSitesLink(workSites)
+        when (role) {
+            Role.ADMIN -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                QuickAccess("Historial de cobros", "Consulta y anula pagos", R.drawable.ic_receipt, Sky, payments, Modifier.weight(1f))
+                QuickAccess("Revisar incidencias", "Reportes de inventario", R.drawable.ic_warning, Amber, incidents, Modifier.weight(1f))
+            }
+            Role.SELLER -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                QuickAccess("Escanear producto", "Precio y disponibilidad", R.drawable.ic_scan, Sky, scanner, Modifier.weight(1f))
+                QuickAccess("Control360 IA", "Consulta tus pedidos", R.drawable.ic_ai, Emerald, assistant, Modifier.weight(1f))
+            }
+            Role.WAREHOUSE -> WorkSitesLink(workSites)
+        }
         ContentPanel(content, refresh) { dashboard, cachedAt ->
             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 CacheNotice(cachedAt)
-                SectionHeading("Resumen operativo", "Actualizar", refresh)
-                MetricPair(
-                    "Pedidos pendientes", dashboard.pending, R.drawable.ic_orders, Amber,
-                    "En preparación", dashboard.preparing, R.drawable.ic_work, Sky,
-                    { orders(OrderStatus.PENDING) }, { orders(OrderStatus.PREPARING) },
+                SectionHeading(
+                    when (role) {
+                        Role.ADMIN -> "Resumen de gestión"
+                        Role.SELLER -> "Actividad de ventas"
+                        Role.WAREHOUSE -> "Preparación y existencias"
+                    },
+                    "Actualizar", refresh,
                 )
-                MetricPair(
-                    "Productos activos", dashboard.products, R.drawable.ic_inventory, Emerald,
-                    "Alertas de stock", dashboard.lowStock, R.drawable.ic_warning, Coral,
-                    { inventory(false) }, { inventory(true) },
-                )
-                TrendChart(dashboard.trend)
-                OrderDistribution(dashboard.statuses)
+                val metrics = when (role) {
+                    Role.ADMIN -> buildList {
+                        add(Metric("Pedidos pendientes", dashboard.pending.toString(), R.drawable.ic_orders, Amber) {
+                            orders(OrderStatus.PENDING, false)
+                        })
+                        add(Metric("En preparación", dashboard.preparing.toString(), R.drawable.ic_work, Sky) {
+                            orders(OrderStatus.PREPARING, false)
+                        })
+                        dashboard.pendingAttendance?.let { count ->
+                            add(Metric("Solicitudes pendientes", count.toString(), R.drawable.ic_attendance, Amber, attendance))
+                        }
+                        dashboard.present?.let { count ->
+                            add(Metric("Personal en jornada", count.toString(), R.drawable.ic_person, Emerald, attendance))
+                        }
+                        add(Metric("Productos activos", dashboard.products.toString(), R.drawable.ic_inventory, Emerald) { inventory(false) })
+                        add(Metric("Alertas de stock", dashboard.lowStock.toString(), R.drawable.ic_warning, Coral) { inventory(true) })
+                    }
+                    Role.SELLER -> buildList {
+                        add(Metric("Mis pedidos por entregar", dashboard.statuses.getOrDefault(OrderStatus.READY, 0).toString(),
+                            R.drawable.ic_package, Amber) { orders(OrderStatus.READY, false) })
+                        add(Metric("Mis pedidos entregados", dashboard.statuses.getOrDefault(OrderStatus.DELIVERED, 0).toString(),
+                            R.drawable.ic_check, Emerald) { orders(OrderStatus.DELIVERED, false) })
+                        dashboard.paidToday?.let { add(Metric("Cobrado hoy", money(it), R.drawable.ic_receipt, Emerald, payments)) }
+                        dashboard.paidCount?.let { add(Metric("Cobros de hoy", it.toString(), R.drawable.ic_calendar, Sky, payments)) }
+                    }
+                    Role.WAREHOUSE -> buildList {
+                        val assigned = dashboard.assigned
+                            ?: (dashboard.statuses.getOrDefault(OrderStatus.ACCEPTED, 0) + dashboard.preparing)
+                        add(Metric("Por aceptar", dashboard.pending.toString(), R.drawable.ic_orders, Amber) { orders(OrderStatus.PENDING, false) })
+                        add(Metric("Asignados activos", assigned.toString(), R.drawable.ic_work, Sky) { orders(null, true) })
+                        add(Metric("Alertas de stock", dashboard.lowStock.toString(), R.drawable.ic_warning, Coral) { inventory(true) })
+                        dashboard.openIncidents?.let { add(Metric("Mis incidencias abiertas", it.toString(), R.drawable.ic_warning, Amber, incidents)) }
+                    }
+                }
+                metrics.chunked(2).forEach { row ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        row.forEach { MetricCard(it, Modifier.weight(1f)) }
+                    }
+                }
+                if (role != Role.WAREHOUSE) TrendChart(dashboard.trend, role == Role.SELLER)
+                if (role != Role.SELLER) OrderDistribution(dashboard.statuses)
                 if (dashboard.recent.isNotEmpty()) {
-                    SectionHeading("Actividad reciente", "Ver pedidos") { orders(null) }
+                    val activity = when (role) {
+                        Role.ADMIN -> "Actividad reciente"
+                        Role.SELLER -> "Mis pedidos recientes"
+                        Role.WAREHOUSE -> "Pedidos de almacén"
+                    }
+                    SectionHeading(activity, "Ver pedidos") { orders(null, false) }
                     Panel(padding = 12.dp) {
                         dashboard.recent.take(4).forEachIndexed { index, item ->
                             if (index > 0) HorizontalDivider(color = Border.copy(alpha = 0.60f))
@@ -80,10 +136,13 @@ internal fun DashboardScreen(
                 }
             }
         }
-        SectionHeading("Accesos rápidos")
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            QuickAccess("Asistencia", "Jornada y solicitudes", R.drawable.ic_attendance, Sky, attendance, Modifier.weight(1f))
-            QuickAccess("Control360 IA", "Análisis operativo", R.drawable.ic_ai, Emerald, assistant, Modifier.weight(1f))
+        when (role) {
+            Role.ADMIN -> WorkSitesLink(workSites)
+            Role.SELLER -> Unit
+            Role.WAREHOUSE -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                QuickAccess("Escanear producto", "SKU y ubicación interna", R.drawable.ic_scan, Sky, scanner, Modifier.weight(1f))
+                QuickAccess("Control360 IA", "Consulta operativa", R.drawable.ic_ai, Emerald, assistant, Modifier.weight(1f))
+            }
         }
     }
 }
@@ -91,37 +150,32 @@ internal fun DashboardScreen(
 @Composable
 private fun DashboardHero(session: Session) {
     val firstName = session.account.name.trim().substringBefore(' ')
-    IllustratedSurface(R.drawable.warehouse_hero, minimumHeight = 176.dp) {
-        Tag(if (session.isDemo) "Demostración" else session.account.role.label, Sky)
+    val role = session.account.role
+    val (artwork, description) = when (role) {
+        Role.ADMIN -> R.drawable.art_team to "Supervisa pedidos, inventario y asistencia."
+        Role.SELLER -> R.drawable.art_storefront to "Consulta tus pedidos, cobros y entregas."
+        Role.WAREHOUSE -> R.drawable.warehouse_hero to "Prepara tus pedidos y ubica productos."
+    }
+    IllustratedSurface(artwork, minimumHeight = 176.dp) {
+        Tag(role.label, Sky)
         Text("Hola, $firstName", style = MaterialTheme.typography.headlineLarge, color = Snow)
-        Text(session.account.name, color = Snow, style = MaterialTheme.typography.titleSmall)
-        if (session.isDemo) Text(session.account.role.label, color = Mist, style = MaterialTheme.typography.bodyMedium)
+        Text(description, color = Snow, style = MaterialTheme.typography.bodyMedium)
     }
 }
 
-@Composable
-private fun MetricPair(
-    firstTitle: String, firstValue: Int, firstIcon: Int, firstTint: Color,
-    secondTitle: String, secondValue: Int, secondIcon: Int, secondTint: Color,
-    firstAction: () -> Unit, secondAction: () -> Unit,
-) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Metric(firstTitle, firstValue, firstIcon, firstTint, firstAction, Modifier.weight(1f))
-        Metric(secondTitle, secondValue, secondIcon, secondTint, secondAction, Modifier.weight(1f))
-    }
-}
+private data class Metric(val label: String, val value: String, val icon: Int, val tint: Color, val open: () -> Unit)
 
 @Composable
-private fun Metric(label: String, value: Int, icon: Int, tint: Color, action: () -> Unit, modifier: Modifier) {
-    Panel(modifier.heightIn(min = 126.dp), onClick = action, padding = 13.dp) {
+private fun MetricCard(metric: Metric, modifier: Modifier) {
+    Panel(modifier.heightIn(min = 126.dp), onClick = metric.open, padding = 13.dp) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            IconTile(icon, tint, 34.dp)
+            IconTile(metric.icon, metric.tint, 34.dp)
             Spacer(Modifier.weight(1f))
             Glyph(R.drawable.ic_up_right, modifier = Modifier.size(16.dp), tint = Mist)
         }
         Spacer(Modifier.height(5.dp))
-        Text(value.toString(), style = MaterialTheme.typography.headlineLarge)
-        Text(label, color = Mist, style = MaterialTheme.typography.labelMedium)
+        Text(metric.value, style = MaterialTheme.typography.headlineSmall)
+        Text(metric.label, color = Mist, style = MaterialTheme.typography.labelMedium)
     }
 }
 
@@ -136,9 +190,9 @@ private fun QuickAccess(label: String, text: String, icon: Int, color: Color, cl
 }
 
 @Composable
-private fun TrendChart(points: List<TrendPoint>) {
+private fun TrendChart(points: List<TrendPoint>, personal: Boolean) {
     Panel {
-        Text("Pedidos de los últimos 7 días", style = MaterialTheme.typography.titleMedium)
+        Text(if (personal) "Mis pedidos de los últimos 7 días" else "Pedidos de los últimos 7 días", style = MaterialTheme.typography.titleMedium)
         val total = points.sumOf { it.count }
         if (total == 0) {
             Text("Aún no hay pedidos en este periodo.", color = Mist, style = MaterialTheme.typography.bodySmall)

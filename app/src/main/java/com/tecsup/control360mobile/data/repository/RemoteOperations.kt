@@ -19,10 +19,13 @@ internal class RemoteOperations(
     override suspend fun dashboard(): Read<Dashboard> =
         cached("dashboard") { read { dashboard().toModel(role) } }
 
-    override suspend fun orders(query: String, status: OrderStatus?, page: Int): Read<Page<Order>> =
-        cached("orders/${status?.code}/$page/$query") {
-            read { orders(query.orderSearch(), status?.code, page).toModel { it.toModel(role) } }
+    override suspend fun orders(query: String, status: OrderStatus?, page: Int, assignedToMe: Boolean): Read<Page<Order>> {
+        val assigned = assignedToMe && role == Role.WAREHOUSE
+        val list = if (assigned) "orders/assigned" else "orders"
+        return cached("$list/${status?.code}/$page/$query") {
+            read { orders(query.orderSearch(), status?.code, page, true.takeIf { assigned }).toModel { it.toModel(role) } }
         }
+    }
 
     override suspend fun order(id: Long): Read<Order> =
         cached("order/$id") { read { order(id).toModel(role) } }.also {
@@ -43,6 +46,23 @@ internal class RemoteOperations(
         return allPages { page -> read { workers(page) } }
             .filter { it.active && it.role == Role.WAREHOUSE.code }
             .map { Worker(it.id, it.name) }
+    }
+
+    override suspend fun payments(query: String, page: Int): Page<Payment> {
+        if (!role.canUsePayments) throw OperationError("Tu rol no tiene acceso a cobros.", 403)
+        return read { payments(query.orderSearch(), page).toModel(PaymentDto::toModel) }
+    }
+
+    override suspend fun recordPayment(
+        orderId: Long, method: PaymentMethod, cashReceived: String?, reference: String,
+    ): Payment {
+        if (!role.canUsePayments) throw OperationError("Tu rol no puede registrar cobros.", 403)
+        return write { recordPayment(orderId, PaymentInputDto(method.code, cashReceived, reference.trim())).toModel() }
+    }
+
+    override suspend fun voidPayment(id: Long, reason: String): Payment {
+        if (role != Role.ADMIN) throw OperationError("Solo administración puede anular cobros.", 403)
+        return write { voidPayment(id, VoidPaymentDto(reason.trim())).toModel() }
     }
 
     override suspend fun products(query: String, category: Long?, lowStock: Boolean, page: Int): Read<Page<Product>> =
@@ -77,7 +97,25 @@ internal class RemoteOperations(
         }
     }
 
-    override suspend fun attendanceState(): AttendanceState = read { attendanceState().toModel() }
+    override suspend fun incidents(status: IncidentStatus?, page: Int): Page<InventoryIncident> {
+        if (!role.canUseIncidents) throw OperationError("Tu rol no tiene acceso a incidencias.", 403)
+        return read { incidents(status?.code, page).toModel(IncidentDto::toModel) }
+    }
+
+    override suspend fun reportIncident(productId: Long?, kind: IncidentKind, description: String): InventoryIncident {
+        if (!role.canUseIncidents) throw OperationError("Tu rol no puede reportar incidencias.", 403)
+        return write { reportIncident(IncidentInputDto(productId, kind.code, description.trim())).toModel() }
+    }
+
+    override suspend fun reviewIncident(id: Long, status: IncidentStatus, note: String): InventoryIncident {
+        if (role != Role.ADMIN) throw OperationError("Solo administración puede revisar incidencias.", 403)
+        return write { reviewIncident(id, IncidentReviewDto(status.code, note.trim())).toModel() }
+    }
+
+    override suspend fun attendanceState(): AttendanceState {
+        if (role == Role.ADMIN) throw OperationError("La jornada personal está disponible para el personal operativo.", 403)
+        return read { attendanceState().toModel() }
+    }
 
     override suspend fun attendanceRequests(page: Int, status: RequestStatus?): Page<AttendanceRequest> =
         read { attendanceRequests(page, status?.code).toModel(AttendanceRequestDto::toModel) }
@@ -85,11 +123,15 @@ internal class RemoteOperations(
     override suspend fun attendanceRecords(page: Int): Page<AttendanceRecord> =
         read { attendanceRecords(page).toModel(AttendanceRecordDto::toModel) }
 
-    override suspend fun punch(action: Punch): AttendanceRequest =
-        write { punch(PunchDto(action.code)).toModel() }
+    override suspend fun punch(action: Punch): AttendanceRequest {
+        if (role == Role.ADMIN) throw OperationError("La jornada personal está disponible para el personal operativo.", 403)
+        return write { punch(PunchDto(action.code)).toModel() }
+    }
 
-    override suspend fun decide(id: Long, decision: RequestStatus, note: String): AttendanceRequest =
-        write { decide(id, DecisionDto(decision.code, note.trim())).toModel() }
+    override suspend fun decide(id: Long, decision: RequestStatus, note: String): AttendanceRequest {
+        if (role != Role.ADMIN) throw OperationError("Solo administración puede revisar solicitudes.", 403)
+        return write { decide(id, DecisionDto(decision.code, note.trim())).toModel() }
+    }
 
     override suspend fun notices(page: Int): Page<Notice> = read { notices(page).toModel(NoticeDto::toModel) }
 

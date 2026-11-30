@@ -10,6 +10,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tecsup.control360mobile.R
 import com.tecsup.control360mobile.domain.Notice
+import com.tecsup.control360mobile.domain.Role
 import com.tecsup.control360mobile.ui.components.*
 import com.tecsup.control360mobile.ui.theme.*
 import com.tecsup.control360mobile.viewmodel.NoticesViewModel
@@ -17,6 +18,7 @@ import com.tecsup.control360mobile.viewmodel.NoticesViewModel
 @Composable
 internal fun NoticesScreen(
     viewModel: NoticesViewModel,
+    role: Role,
     onOpen: (Notice) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -49,7 +51,9 @@ internal fun NoticesScreen(
                             if (notice.readAt == null) {
                                 TextButton({ viewModel.markRead(notice.id) }, enabled = !action.running) { Text("Marcar leído") }
                             }
-                            if (notice.orderId != null || notice.productId != null || notice.kind.startsWith("attendance_")) {
+                            if (notice.orderId != null || notice.productId != null || notice.kind.startsWith("attendance_") ||
+                                (role.canUseIncidents && notice.kind.startsWith("incident_"))
+                            ) {
                                 TextButton({ onOpen(notice) }) { Text("Ver registro") }
                             }
                         }

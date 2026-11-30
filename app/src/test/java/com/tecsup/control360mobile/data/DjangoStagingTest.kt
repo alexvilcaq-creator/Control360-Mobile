@@ -2,6 +2,7 @@ package com.tecsup.control360mobile.data
 
 import com.google.gson.Gson
 import com.tecsup.control360mobile.data.remote.*
+import com.tecsup.control360mobile.domain.IncidentStatus
 import com.tecsup.control360mobile.domain.OperationError
 import com.tecsup.control360mobile.domain.OrderAction
 import com.tecsup.control360mobile.domain.OrderStatus
@@ -47,6 +48,8 @@ class DjangoStagingTest {
         val dashboard = warehouse.read { dashboard().toModel(user.role) }
         assertTrue(dashboard.products > 0)
         assertEquals(7, dashboard.trend.size)
+        assertNotNull(dashboard.assigned)
+        assertNull(dashboard.paidToday)
 
         val pending = warehouse.read { orders(null, "pending", 1).results }.first()
         val detail = warehouse.read { order(pending.id).toModel(user.role) }
@@ -55,6 +58,9 @@ class DjangoStagingTest {
         assertTrue(OrderAction.ACCEPT in detail.actions)
         val accepted = warehouse.write { transition(pending.id, TransitionDto("accept", null, null)).toModel(user.role) }
         assertEquals(OrderStatus.ACCEPTED, accepted.status)
+        val assigned = warehouse.read { orders(null, null, 1, assignedToMe = true).results }
+        assertTrue(assigned.any { it.id == accepted.id })
+        assertTrue(assigned.none { it.status == OrderStatus.PENDING.code })
 
         val product = warehouse.read { products(null, null, null, 1).results.first().toModel() }
         val scan = warehouse.read { scan(product.barcode ?: product.sku).toModel() }
@@ -92,9 +98,53 @@ class DjangoStagingTest {
         assertTrue(workers.any { it.role == "warehouse" && it.active })
         val newBalance = admin.write { adjustStock(product.id, MovementInputDto(1, "Prueba de contrato móvil")) }
         assertEquals(product.stock + 1, newBalance.balance)
+        val adminDashboard = admin.read { dashboard().toModel(Role.ADMIN) }
+        assertNotNull(adminDashboard.pendingAttendance)
+
+        val incident = warehouse.write {
+            reportIncident(IncidentInputDto(product.id, "damaged", "Prueba de contrato móvil")).toModel()
+        }
+        assertEquals(IncidentStatus.OPEN, incident.status)
+        assertFailsWithStatus(403) {
+            warehouse.write { reviewIncident(incident.id, IncidentReviewDto("resolved", "No permitido")) }
+        }
+        val reviewed = admin.write {
+            reviewIncident(incident.id, IncidentReviewDto("resolved", "Incidencia de prueba resuelta")).toModel()
+        }
+        assertEquals(IncidentStatus.RESOLVED, reviewed.status)
+        assertTrue(warehouse.read { incidents("resolved", 1).results.any { it.id == reviewed.id } })
+
+        val seller = client(MemoryCookies())
+        assertEquals(Role.SELLER, seller.login("demo_seller", credentials.getValue("demo_seller")).role)
+        val ownOrders = seller.read { orders(null, null, 1).results }
+        val ownOrder = ownOrders.first()
+        assertTrue(ownOrders.all { it.seller == "demo_seller" })
+        assertTrue(ownOrders.none { order -> order.actions.any { it in listOf("accept", "assign", "prepare", "ready") } })
+        val otherOrder = admin.read { orders(null, null, 1).results.first { it.seller != "demo_seller" } }
+        assertFailsWithStatus(404) { seller.read { order(otherOrder.id) } }
+        assertFailsWithStatus(403) { seller.read { incidents(null, 1) } }
+        assertFailsWithStatus(403) { warehouse.read { payments(null, 1) } }
+
+        val paymentInput = PaymentInputDto("yape", null, "DEMO-PRUEBA")
+        val payment = seller.write { recordPayment(ownOrder.id, paymentInput).toModel() }
+        assertTrue(payment.isPaid)
+        assertEquals(payment, seller.write { recordPayment(ownOrder.id, paymentInput).toModel() })
+        assertEquals(payment, seller.read { order(ownOrder.id).toModel(Role.SELLER).payment })
+        assertTrue(seller.read { payments(null, 1).results.any { it.id == payment.id } })
+        assertTrue(seller.read { dashboard().toModel(Role.SELLER).paidCount ?: 0 } > 0)
+        assertFailsWithStatus(403) { seller.write { voidPayment(payment.id, VoidPaymentDto("No permitido")) } }
+        val voided = admin.write { voidPayment(payment.id, VoidPaymentDto("Cobro de prueba")).toModel() }
+        assertFalse(voided.isPaid)
+        assertEquals("Cobro de prueba", voided.voidReason)
+        seller.logout()
         admin.logout()
         warehouse.logout()
         assertFalse(client().hasSession())
+    }
+
+    private suspend fun assertFailsWithStatus(status: Int, block: suspend () -> Unit) {
+        val error = runCatching { block() }.exceptionOrNull()
+        assertEquals(status, (error as? OperationError)?.status)
     }
 
     private fun trustManager(cert: File): X509TrustManager {

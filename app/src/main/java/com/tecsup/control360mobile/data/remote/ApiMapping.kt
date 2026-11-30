@@ -17,13 +17,31 @@ internal fun OrderDto.toModel(role: Role) = Order(
     OrderAction.entries.filter { it.code in actions && it.allows(role) },
     items.orEmpty().map { OrderItem(it.productId, it.sku, it.name, it.quantity, it.location) },
     history.orEmpty().map { OrderEvent(it.id, OrderStatus.fromCode(it.status), it.actor, it.note, it.created) },
+    payment?.takeIf { role.canUsePayments }?.toModel(),
 )
+
+internal fun PaymentDto.toModel() = Payment(
+    id, number, orderId, customer, cashier, method, amount, cashReceived, change, reference, created, status, voidReason,
+)
+
+internal fun IncidentDto.toModel() = InventoryIncident(
+    id, product, reporter, kind, description, status.incidentStatus(), created,
+    history.orEmpty().map { IncidentEvent(it.reviewer, it.status.incidentStatus(), it.note, it.created) },
+)
+
+private fun String.incidentStatus(): IncidentStatus? = IncidentStatus.entries.firstOrNull { it.code == this }
 
 internal fun DashboardDto.toModel(role: Role): Dashboard {
     val counts = statuses.associate { OrderStatus.fromCode(it.status) to it.count }
     return Dashboard(
         pending, counts[OrderStatus.PREPARING] ?: 0, products, lowStock, counts,
         trend.map { TrendPoint(it.date, it.count) }, recent.map { it.toModel(role) },
+        pendingAttendance = pendingAttendance.takeIf { role == Role.ADMIN },
+        present = present.takeIf { role == Role.ADMIN },
+        paidToday = paidToday.takeIf { role.canUsePayments },
+        paidCount = paidCount.takeIf { role.canUsePayments },
+        openIncidents = openIncidents.takeIf { role.canUseIncidents },
+        assigned = assigned.takeIf { role == Role.WAREHOUSE },
     )
 }
 

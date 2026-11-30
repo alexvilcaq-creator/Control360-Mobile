@@ -3,7 +3,6 @@ package com.tecsup.control360mobile.data.repository
 import com.tecsup.control360mobile.data.local.OperationsCache
 import com.tecsup.control360mobile.domain.*
 import java.text.Normalizer
-import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.util.Locale
@@ -11,7 +10,20 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 internal class DemoStore {
+    companion object {
+        fun account(role: Role): Account {
+            val name = when (role) {
+                Role.ADMIN -> "Carla Demo"
+                Role.SELLER -> "Lucía Demo"
+                Role.WAREHOUSE -> "Alex Demo"
+            }
+            return Account(-1L - role.ordinal, "demo_${role.code}", name, role)
+        }
+    }
+
     val lock = Mutex()
+    val warehouseWorker = Worker(1, account(Role.WAREHOUSE).name)
+    val operators = listOf(warehouseWorker, Worker(2, "Diego Demo"))
     val products = listOf(
         sample(1, "ABA-001", "Arroz extra · 5 kg", 38, 10, "Abarrotes", 1, "A · 01 · E2", "24.90", "2003600000010"),
         sample(2, "BEB-002", "Agua mineral · 625 ml", 6, 12, "Bebidas", 2, "B · 02 · E1", "1.90", "2003600000027"),
@@ -42,32 +54,90 @@ internal class DemoStore {
         val created = now().minusDays((index / 3).toLong()).minusMinutes(index * 14L).toString()
         val total = first.price.toBigDecimal() * lines[0].quantity.toBigDecimal() +
             second.price.toBigDecimal() * lines[1].quantity.toBigDecimal()
-        Order(
-            id, customer, "Ventas Demo", "Alex Demo".takeIf { status != OrderStatus.PENDING },
-            status, total.toPlainString(), created, created, items = lines,
+        val seller = account(if (index % 4 == 2) Role.ADMIN else Role.SELLER)
+        val assignee = when {
+            status == OrderStatus.PENDING -> null
+            index % 3 == 0 -> operators.last()
+            else -> warehouseWorker
+        }
+        val order = Order(
+            id, customer, seller.name, assignee?.name, status, total.toPlainString(), created, created, items = lines,
             history = buildList {
-                add(OrderEvent(id * 100, OrderStatus.PENDING, "Ventas Demo", null, created))
-                if (status != OrderStatus.PENDING) add(OrderEvent(id * 100 + 1, status, "Almacén Demo", null, created))
+                add(OrderEvent(id * 100, OrderStatus.PENDING, seller.name, null, created))
+                if (assignee != null) add(OrderEvent(id * 100 + 1, status, assignee.name, null, created))
             },
         )
+        DemoOrder(seller.role, assignee?.id, order)
     }.toMutableList()
+
+    val payments = orders.filter { it.value.status == OrderStatus.DELIVERED }.mapIndexed { index, entry ->
+        val order = entry.value
+        order.id to Payment(
+            id = index + 1L,
+            number = paymentNumber(index + 1L),
+            orderId = order.id,
+            customer = order.customer,
+            cashier = account(entry.seller).name,
+            method = PaymentMethod.YAPE.code,
+            amount = order.total,
+            cashReceived = null,
+            change = null,
+            reference = "DEMO-${order.id}",
+            created = now().minusMinutes(index * 27L).toString(),
+            status = "paid",
+        )
+    }.toMap().toMutableMap()
+
+    val incidents = mutableListOf(
+        DemoIncident(
+            Role.WAREHOUSE, InventoryIncident(
+                1, products[1].name, account(Role.WAREHOUSE).name, IncidentKind.DISCREPANCY.code,
+                "El conteo en el estante difiere de la existencia registrada.", IncidentStatus.OPEN, now().toString(),
+            ),
+        ),
+    )
+
     val requests = mutableListOf(
         DemoRequest(
             Role.WAREHOUSE,
-            AttendanceRequest(1, "Alex Demo", "Turno almacén", now().toLocalDate().minusDays(1).toString(),
+            AttendanceRequest(1, account(Role.WAREHOUSE).name, shift(Role.WAREHOUSE).name, now().toLocalDate().minusDays(1).toString(),
                 Punch.IN, RequestStatus.APPROVED, now().minusDays(1).toString(), now().minusDays(1).toString(),
-                "Administración Demo", null),
+                account(Role.ADMIN).name, null),
         ),
     )
+    val records = listOf(Role.WAREHOUSE, Role.SELLER).mapIndexed { index, staff ->
+        val date = now().toLocalDate().minusDays(1).toString()
+        val shift = shift(staff)
+        DemoRecord(staff, AttendanceRecord(
+            index + 1L, account(staff).name, shift.name, date,
+            "${date}T${shift.starts}:00-05:00", "${date}T${shift.ends}:00-05:00",
+        ))
+    }.toMutableList()
     val notices = mutableListOf(
-        Notice(3, "new_order", "El pedido PED-1084 está pendiente de preparación.", 1084, null, now().toString(), null),
-        Notice(2, "low_stock", "Agua mineral requiere reposición.", null, 2, now().minusMinutes(28).toString(), null),
-        Notice(1, "order_ready", "El pedido PED-1080 está listo para entregar.", 1080, null,
-            now().minusHours(3).toString(), now().minusHours(2).toString()),
+        DemoNotice(setOf(Role.ADMIN, Role.WAREHOUSE),
+            Notice(3, "new_order", "El pedido PED-1084 está pendiente de preparación.", 1084, null, now().toString(), null)),
+        DemoNotice(setOf(Role.ADMIN, Role.WAREHOUSE),
+            Notice(2, "low_stock", "Agua mineral requiere reposición.", null, 2, now().minusMinutes(28).toString(), null)),
+        DemoNotice(setOf(Role.ADMIN, Role.SELLER, Role.WAREHOUSE),
+            Notice(1, "order_ready", "El pedido PED-1080 está listo para entregar.", 1080, null, now().minusHours(3).toString(), null)),
     )
     val openShifts = mutableMapOf<Role, AttendanceRequest>()
 
+    data class DemoOrder(val seller: Role, val workerId: Long?, val value: Order)
+    data class DemoIncident(val owner: Role, val value: InventoryIncident)
     data class DemoRequest(val role: Role, val request: AttendanceRequest)
+    data class DemoRecord(val role: Role, val record: AttendanceRecord)
+    data class DemoNotice(val recipients: Set<Role>, val value: Notice, val readBy: Map<Role, String> = emptyMap())
+
+    fun shift(role: Role): Shift = when (role) {
+        Role.SELLER -> Shift("Turno ventas", "09:00", "18:00", true)
+        else -> Shift("Turno almacén", "08:00", "17:00", true)
+    }
+
+    fun notify(recipients: Set<Role>, kind: String, message: String, orderId: Long? = null) {
+        val id = (notices.firstOrNull()?.value?.id ?: 0L) + 1
+        notices.add(0, DemoNotice(recipients, Notice(id, kind, message, orderId, null, now().toString(), null)))
+    }
 
     private fun sample(
         id: Long, sku: String, name: String, stock: Int, min: Int, category: String,
@@ -87,62 +157,128 @@ internal class DemoOperations(
     private val sessions: SessionManager,
 ) : Control360Repository {
     private val role = session.account.role
-    private val operators = listOf(Worker(1, "Alex Demo"))
 
     override suspend fun dashboard(): Read<Dashboard> = local {
-        val distribution = store.orders.groupingBy { it.status }.eachCount()
+        val visible = store.orders.filter(::canSee)
+        val distribution = visible.groupingBy { it.value.status }.eachCount()
         val today = now().toLocalDate()
         val trend = (6 downTo 0).map { days ->
             val date = today.minusDays(days.toLong()).toString()
-            TrendPoint(date, store.orders.count { it.created.startsWith(date) })
+            TrendPoint(date, visible.count { it.value.created.startsWith(date) })
         }
+        val todaysPayments = visible.mapNotNull { store.payments[it.value.id] }
+            .filter { it.isPaid && it.created.startsWith(today.toString()) }
         Read(Dashboard(
             distribution.getOrDefault(OrderStatus.PENDING, 0),
             distribution.getOrDefault(OrderStatus.PREPARING, 0), store.products.size,
-            store.products.count { it.lowStock }, distribution, trend, store.orders.take(5).map(::forRole),
+            store.products.count { it.lowStock }, distribution, trend, visible.take(5).map(::forRole),
+            pendingAttendance = store.requests.count { it.request.status == RequestStatus.PENDING }.takeIf { role == Role.ADMIN },
+            present = store.openShifts.size.takeIf { role == Role.ADMIN },
+            paidToday = todaysPayments.sumOf { it.amount.toBigDecimal() }.toPlainString().takeIf { role.canUsePayments },
+            paidCount = todaysPayments.size.takeIf { role.canUsePayments },
+            openIncidents = store.incidents.count {
+                (role == Role.ADMIN || it.owner == role) && it.value.status != IncidentStatus.RESOLVED
+            }.takeIf { role.canUseIncidents },
+            assigned = visible.count { it.value.status in setOf(OrderStatus.ACCEPTED, OrderStatus.PREPARING) }
+                .takeIf { role == Role.WAREHOUSE },
         ))
     }
 
-    override suspend fun orders(query: String, status: OrderStatus?, page: Int): Read<Page<Order>> = local {
+    override suspend fun orders(query: String, status: OrderStatus?, page: Int, assignedToMe: Boolean): Read<Page<Order>> = local {
         val term = query.key()
-        Read(store.orders.filter {
-            (status == null || it.status == status) &&
-                (it.code.key().contains(term) || it.customer.key().contains(term) ||
-                    it.items.any { line -> line.sku.key().contains(term) })
+        Read(store.orders.filter { entry ->
+            val order = entry.value
+            canSee(entry) && (!assignedToMe || role != Role.WAREHOUSE || entry.workerId == store.warehouseWorker.id) &&
+                (status == null || order.status == status) &&
+                (order.code.key().contains(term) || order.customer.key().contains(term) ||
+                    order.items.any { line -> line.sku.key().contains(term) })
         }.map(::forRole).page(page))
     }
 
     override suspend fun order(id: Long): Read<Order> = local {
-        val order = store.orders.firstOrNull { it.id == id } ?: notFound()
-        visit(RecentKind.ORDER, id, order.code)
+        val order = visibleOrder(id)
+        visit(RecentKind.ORDER, id, order.value.code)
         Read(forRole(order))
     }
 
     override suspend fun transition(id: Long, action: OrderAction, worker: Long?, note: String): Order = local {
-        val index = store.orders.indexOfFirst { it.id == id }
-        val order = store.orders.getOrNull(index) ?: notFound()
-        if (action !in forRole(order).actions) throw OperationError("Acción de ejemplo no disponible para tu rol.", 409)
-        val assignee = when (action) {
-            OrderAction.ACCEPT -> session.account.name
-            OrderAction.ASSIGN -> operators.firstOrNull { it.id == worker }?.name
-                ?: throw OperationError("Selecciona un operario.")
-            else -> order.assignee
+        val entry = visibleOrder(id)
+        val order = entry.value
+        if (action !in forRole(entry).actions) throw OperationError("Acción de ejemplo no disponible para tu rol.", 409)
+        val assigneeId = when (action) {
+            OrderAction.ACCEPT -> store.warehouseWorker.id
+            OrderAction.ASSIGN -> store.operators.firstOrNull { it.id == worker }?.id ?: throw OperationError("Selecciona un operario.")
+            else -> entry.workerId
         }
         if (action == OrderAction.CANCEL && note.isBlank()) throw OperationError("Indica el motivo.")
         val stamped = now().toString()
         val event = OrderEvent(id * 100 + order.history.size, action.status, session.account.name, note, stamped)
-        forRole(order.copy(
-            status = action.status, updated = stamped, history = order.history + event, assignee = assignee,
-        )).also { store.orders[index] = it }
+        val updated = entry.copy(workerId = assigneeId, value = order.copy(
+            status = action.status, updated = stamped, history = order.history + event,
+            assignee = store.operators.firstOrNull { it.id == assigneeId }?.name,
+        ))
+        store.orders[store.orders.indexOf(entry)] = updated
+        if (action == OrderAction.CANCEL) {
+            store.payments[id]?.takeIf(Payment::isPaid)?.let { store.payments[id] = it.copy(status = "voided", voidReason = "Pedido cancelado: $note") }
+        }
+        val recipients = setOfNotNull(Role.ADMIN, entry.seller, Role.WAREHOUSE.takeIf { assigneeId == store.warehouseWorker.id })
+        store.notify(recipients, "order_${action.status.code}", "${order.code} · ${action.status.label}", id)
+        forRole(updated)
     }
 
-    override suspend fun workers(): List<Worker> = operators
+    override suspend fun workers(): List<Worker> = local {
+        if (role != Role.ADMIN) throw OperationError("Solo administración puede asignar operarios.", 403)
+        store.operators
+    }
+
+    override suspend fun payments(query: String, page: Int): Page<Payment> = local {
+        if (!role.canUsePayments) throw OperationError("Tu rol no tiene acceso a cobros.", 403)
+        val term = query.key()
+        store.orders.filter(::canSee).mapNotNull { store.payments[it.value.id] }
+            .filter { listOf(it.number, it.customer, it.reference, it.orderId.toString(), "PED-${it.orderId}").any { value -> value.key().contains(term) } }
+            .sortedByDescending { it.id }.page(page)
+    }
+
+    override suspend fun recordPayment(orderId: Long, method: PaymentMethod, cashReceived: String?, reference: String): Payment = local {
+        if (!role.canUsePayments) throw OperationError("Tu rol no puede registrar cobros.", 403)
+        val order = visibleOrder(orderId).value
+        val received = cashReceived?.cashAmount()
+        val total = order.total.toBigDecimal()
+        if (method == PaymentMethod.CASH && (received == null || received < total)) {
+            throw OperationError("El efectivo debe cubrir el total del pedido.")
+        }
+        if (method != PaymentMethod.CASH && cashReceived != null) throw OperationError("Indica efectivo solo para ese medio de pago.")
+        val cleanReference = reference.trim()
+        val digits = cleanReference.filterNot { it.isWhitespace() || it == '-' }
+        if (cleanReference.length > 60 || (digits.length in 13..19 && digits.all(Char::isDigit))) {
+            throw OperationError("Usa una referencia interna, como OP-1234.")
+        }
+        val cash = received?.stripTrailingZeros()?.toPlainString()
+        store.payments[orderId]?.let { existing ->
+            if (existing.method == method.code && existing.cashReceived == cash && existing.reference == cleanReference) return@local existing
+            throw OperationError("El pedido ya tiene un cobro registrado.", 409)
+        }
+        if (order.status == OrderStatus.CANCELLED) throw OperationError("El pedido está cancelado.", 409)
+        val id = (store.payments.values.maxOfOrNull { it.id } ?: 0L) + 1
+        Payment(
+            id, paymentNumber(id), orderId, order.customer, session.account.name, method.code, order.total, cash,
+            received?.subtract(total)?.toPlainString(), cleanReference, now().toString(), "paid",
+        ).also { store.payments[orderId] = it }
+    }
+
+    override suspend fun voidPayment(id: Long, reason: String): Payment = local {
+        if (role != Role.ADMIN) throw OperationError("Solo administración puede anular cobros.", 403)
+        if (reason.isBlank() || reason.length > 250) throw OperationError("Indica el motivo de la anulación.")
+        val payment = store.payments.values.firstOrNull { it.id == id } ?: notFound()
+        if (!payment.isPaid) throw OperationError("Este cobro ya está anulado.", 409)
+        payment.copy(status = "voided", voidReason = reason.trim()).also { store.payments[payment.orderId] = it }
+    }
 
     override suspend fun products(query: String, category: Long?, lowStock: Boolean, page: Int): Read<Page<Product>> =
         local {
             val term = query.key()
             Read(store.products.filter {
-                (category == null || it.categoryId == category) && (!lowStock || it.lowStock) &&
+                (role != Role.SELLER || it.active) && (category == null || it.categoryId == category) && (!lowStock || it.lowStock) &&
                     (it.name.key().contains(term) || it.sku.key().contains(term) || it.barcode.orEmpty().contains(term))
             }.page(page))
         }
@@ -152,13 +288,13 @@ internal class DemoOperations(
     }
 
     override suspend fun product(id: Long): Read<Product> = local {
-        val product = store.products.firstOrNull { it.id == id } ?: notFound()
+        val product = store.products.firstOrNull { it.id == id && (role != Role.SELLER || it.active) } ?: notFound()
         visit(RecentKind.PRODUCT, id, product.name)
         Read(product)
     }
 
     override suspend fun scan(code: String): Read<Product> = local {
-        val product = store.products.firstOrNull { it.barcode == code.trim() || it.sku.equals(code.trim(), true) }
+        val product = store.products.firstOrNull { it.active && (it.barcode == code.trim() || it.sku.equals(code.trim(), true)) }
             ?: notFound("No hay un producto de ejemplo con este código.")
         Read(product)
     }
@@ -174,7 +310,41 @@ internal class DemoOperations(
         movement
     }
 
-    override suspend fun attendanceState(): AttendanceState = local { attendance() }
+    override suspend fun incidents(status: IncidentStatus?, page: Int): Page<InventoryIncident> = local {
+        if (!role.canUseIncidents) throw OperationError("Tu rol no tiene acceso a incidencias.", 403)
+        store.incidents.filter { role == Role.ADMIN || it.owner == role }.map { it.value }
+            .filter { status == null || it.status == status }.sortedByDescending { it.id }.page(page)
+    }
+
+    override suspend fun reportIncident(productId: Long?, kind: IncidentKind, description: String): InventoryIncident = local {
+        if (!role.canUseIncidents) throw OperationError("Tu rol no puede reportar incidencias.", 403)
+        val product = productId?.let { id -> store.products.firstOrNull { it.id == id } ?: notFound() }
+        if (product == null && kind != IncidentKind.OTHER) throw OperationError("Selecciona el producto afectado.")
+        if (description.isBlank() || description.length > 500) throw OperationError("Describe la incidencia en hasta 500 caracteres.")
+        val id = (store.incidents.maxOfOrNull { it.value.id } ?: 0L) + 1
+        val incident = InventoryIncident(id, product?.name, session.account.name, kind.code, description.trim(), IncidentStatus.OPEN, now().toString())
+        store.incidents += DemoStore.DemoIncident(role, incident)
+        store.notify(setOf(Role.ADMIN), "incident_reported", "Incidencia #$id · ${kind.label}")
+        incident
+    }
+
+    override suspend fun reviewIncident(id: Long, status: IncidentStatus, note: String): InventoryIncident = local {
+        if (role != Role.ADMIN) throw OperationError("Solo administración puede revisar incidencias.", 403)
+        val index = store.incidents.indexOfFirst { it.value.id == id }
+        val entry = store.incidents.getOrNull(index) ?: notFound()
+        if (entry.value.status?.canChangeTo(status) != true) throw OperationError("La incidencia ya se encuentra en ese estado o quedó resuelta.", 409)
+        if (note.isBlank() || note.length > 500) throw OperationError("Escribe una nota de revisión.")
+        val event = IncidentEvent(session.account.name, status, note.trim(), now().toString())
+        val changed = entry.value.copy(status = status, history = entry.value.history + event)
+        store.incidents[index] = entry.copy(value = changed)
+        store.notify(setOf(entry.owner), "incident_reviewed", "Incidencia #$id · ${status.label}")
+        changed
+    }
+
+    override suspend fun attendanceState(): AttendanceState = local {
+        if (role == Role.ADMIN) throw OperationError("La jornada personal está disponible para el personal operativo.", 403)
+        attendance()
+    }
 
     override suspend fun attendanceRequests(page: Int, status: RequestStatus?): Page<AttendanceRequest> = local {
         store.requests.filter { role == Role.ADMIN || it.role == role }
@@ -183,13 +353,11 @@ internal class DemoOperations(
     }
 
     override suspend fun attendanceRecords(page: Int): Page<AttendanceRecord> = local {
-        val yesterday = now().toLocalDate().minusDays(1)
-        val closed = AttendanceRecord(1, "Alex Demo", "Turno almacén", yesterday.toString(),
-            "${yesterday}T08:03:00-05:00", "${yesterday}T16:58:00-05:00")
         val open = store.openShifts.filter { role == Role.ADMIN || role == it.key }.values.map {
             AttendanceRecord(it.id, it.worker, it.shift, it.day, it.requested, null)
         }
-        (open + listOf(closed)).page(page)
+        val closed = store.records.filter { role == Role.ADMIN || it.role == role }.map { it.record }
+        (open + closed).sortedByDescending { it.clockIn }.page(page)
     }
 
     override suspend fun punch(action: Punch): AttendanceRequest = local {
@@ -199,15 +367,19 @@ internal class DemoOperations(
         }
         val id = (store.requests.maxOfOrNull { it.request.id } ?: 0) + 1
         val request = AttendanceRequest(
-            id, session.account.name, "Turno almacén", now().toLocalDate().toString(), action,
+            id, session.account.name, store.shift(role).name, now().toLocalDate().toString(), action,
             RequestStatus.PENDING, now().toString(), null, null, null,
         )
         store.requests += DemoStore.DemoRequest(role, request)
+        store.notify(setOf(Role.ADMIN), "attendance_requested", "${session.account.name} solicitó ${action.label.lowercase()}.")
         request
     }
 
     override suspend fun decide(id: Long, decision: RequestStatus, note: String): AttendanceRequest = local {
-        if (role != Role.ADMIN) throw OperationError("Solo administración puede revisar solicitudes.")
+        if (role != Role.ADMIN) throw OperationError("Solo administración puede revisar solicitudes.", 403)
+        if (decision == RequestStatus.PENDING || (decision == RequestStatus.REJECTED && note.isBlank())) {
+            throw OperationError("Indica una decisión y el motivo si rechazas la solicitud.")
+        }
         val index = store.requests.indexOfFirst { it.request.id == id }
         val entry = store.requests.getOrNull(index) ?: notFound()
         if (entry.request.status != RequestStatus.PENDING) throw OperationError("La solicitud ya fue revisada.", 409)
@@ -215,18 +387,33 @@ internal class DemoOperations(
             status = decision, note = note, decided = now().toString(), reviewer = session.account.name,
         )
         if (decision == RequestStatus.APPROVED) {
-            if (updated.punch == Punch.IN) store.openShifts[entry.role] = updated
-            else store.openShifts.remove(entry.role)
+            if (updated.punch == Punch.IN) {
+                store.openShifts[entry.role] = updated
+            } else {
+                val start = store.openShifts.remove(entry.role) ?: throw OperationError("La jornada ya se cerró.", 409)
+                store.records += DemoStore.DemoRecord(entry.role, AttendanceRecord(
+                    start.id, start.worker, start.shift, start.day, start.requested, updated.requested,
+                ))
+            }
         }
         store.requests[index] = entry.copy(request = updated)
+        store.notify(setOf(entry.role), "attendance_${decision.code}", "Solicitud de ${updated.punch.label.lowercase()} ${decision.label.lowercase()}.")
         updated
     }
 
-    override suspend fun notices(page: Int): Page<Notice> = local { store.notices.page(page) }
+    override suspend fun notices(page: Int): Page<Notice> = local {
+        store.notices.filter { role in it.recipients }.map { entry ->
+            val value = entry.value
+            val visibleOrder = value.orderId?.takeIf { id -> store.orders.any { it.value.id == id && canSee(it) } }
+            value.copy(orderId = visibleOrder, readAt = entry.readBy[role])
+        }.page(page)
+    }
 
     override suspend fun markRead(id: Long?): Unit = local {
         store.notices.replaceAll {
-            if ((id == null || it.id == id) && it.readAt == null) it.copy(readAt = now().toString()) else it
+            if (role in it.recipients && (id == null || it.value.id == id) && role !in it.readBy) {
+                it.copy(readBy = it.readBy + (role to now().toString()))
+            } else it
         }
     }
 
@@ -236,7 +423,17 @@ internal class DemoOperations(
     override suspend fun ask(question: String, scope: AiScope, path: String): AssistantAnswer =
         throw AssistantNotConfigured()
 
-    private fun forRole(order: Order): Order {
+    private fun canSee(entry: DemoStore.DemoOrder): Boolean = when (role) {
+        Role.ADMIN -> true
+        Role.SELLER -> entry.seller == role
+        Role.WAREHOUSE -> entry.value.status == OrderStatus.PENDING || entry.workerId == store.warehouseWorker.id
+    }
+
+    private fun visibleOrder(id: Long): DemoStore.DemoOrder =
+        store.orders.firstOrNull { it.value.id == id && canSee(it) } ?: notFound()
+
+    private fun forRole(entry: DemoStore.DemoOrder): Order {
+        val order = entry.value
         val actions = buildList {
             if (order.status == OrderStatus.PENDING) addAll(listOf(OrderAction.ACCEPT, OrderAction.ASSIGN))
             if (order.status == OrderStatus.ACCEPTED) add(OrderAction.PREPARE)
@@ -246,13 +443,16 @@ internal class DemoOperations(
                 (role == Role.ADMIN && order.status !in setOf(OrderStatus.DELIVERED, OrderStatus.CANCELLED))
             ) add(OrderAction.CANCEL)
         }
-        return order.copy(actions = actions.filter { it.allows(role) })
+        return order.copy(
+            actions = actions.filter { it.allows(role) },
+            payment = store.payments[order.id].takeIf { role.canUsePayments },
+        )
     }
 
     private fun attendance(): AttendanceState {
         val pending = store.requests.any { it.role == role && it.request.status == RequestStatus.PENDING }
         return AttendanceState(
-            role != Role.ADMIN, Shift("Turno almacén", "08:00", "17:00", true),
+            role != Role.ADMIN, store.shift(role),
             role in store.openShifts, pending, role != Role.ADMIN && !pending,
         )
     }
@@ -279,3 +479,4 @@ internal class DemoOperations(
 }
 
 private fun now() = OffsetDateTime.now(ZoneId.of("America/Bogota"))
+private fun paymentNumber(id: Long) = "C360-${id.toString().padStart(6, '0')}"

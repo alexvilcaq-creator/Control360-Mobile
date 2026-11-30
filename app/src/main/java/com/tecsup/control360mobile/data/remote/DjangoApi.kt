@@ -34,6 +34,7 @@ internal interface DjangoApi {
         @Query("search") search: String?,
         @Query("status") status: String?,
         @Query("page") page: Int,
+        @Query("mine") assignedToMe: Boolean? = null,
     ): PageDto<OrderDto>
 
     @GET(API + "orders/{id}/")
@@ -41,6 +42,15 @@ internal interface DjangoApi {
 
     @POST(API + "orders/{id}/transition/")
     suspend fun transition(@Path("id") id: Long, @Body request: TransitionDto): OrderDto
+
+    @GET(API + "payments/")
+    suspend fun payments(@Query("search") search: String?, @Query("page") page: Int): PageDto<PaymentDto>
+
+    @POST(API + "orders/{id}/payment/")
+    suspend fun recordPayment(@Path("id") id: Long, @Body request: PaymentInputDto): PaymentDto
+
+    @POST(API + "payments/{id}/void/")
+    suspend fun voidPayment(@Path("id") id: Long, @Body request: VoidPaymentDto): PaymentDto
 
     @GET(API + "workers/")
     suspend fun workers(@Query("page") page: Int): PageDto<WorkerDto>
@@ -61,6 +71,15 @@ internal interface DjangoApi {
 
     @POST(API + "products/{id}/movements/")
     suspend fun adjustStock(@Path("id") id: Long, @Body request: MovementInputDto): MovementDto
+
+    @GET(API + "incidents/")
+    suspend fun incidents(@Query("status") status: String?, @Query("page") page: Int): PageDto<IncidentDto>
+
+    @POST(API + "incidents/")
+    suspend fun reportIncident(@Body request: IncidentInputDto): IncidentDto
+
+    @POST(API + "incidents/{id}/review/")
+    suspend fun reviewIncident(@Path("id") id: Long, @Body request: IncidentReviewDto): IncidentDto
 
     @GET(API + "categories/")
     suspend fun categories(@Query("page") page: Int): PageDto<CategoryDto>
@@ -122,6 +141,57 @@ internal data class OrderDto(
     val actions: List<String>,
     val items: List<OrderItemDto>?,
     val history: List<OrderEventDto>?,
+    val payment: PaymentDto? = null,
+)
+
+internal data class PaymentInputDto(
+    val method: String,
+    @SerializedName("cash_received") val cashReceived: String?,
+    val reference: String,
+)
+
+internal data class VoidPaymentDto(val reason: String)
+
+internal data class PaymentDto(
+    val id: Long,
+    val number: String,
+    @SerializedName("order") val orderId: Long,
+    val customer: String,
+    @SerializedName("cashier_name") val cashier: String,
+    val method: String,
+    val amount: String,
+    @SerializedName("cash_received") val cashReceived: String?,
+    val change: String?,
+    val reference: String,
+    @SerializedName("created_at") val created: String,
+    val status: String,
+    @SerializedName("void_reason") val voidReason: String?,
+)
+
+internal data class IncidentInputDto(
+    @SerializedName("product") val productId: Long?,
+    val kind: String,
+    val description: String,
+)
+
+internal data class IncidentReviewDto(val status: String, val note: String)
+
+internal data class IncidentDto(
+    val id: Long,
+    @SerializedName("product_name") val product: String?,
+    @SerializedName("reporter_name") val reporter: String,
+    val kind: String,
+    val description: String,
+    val status: String,
+    @SerializedName("created_at") val created: String,
+    val history: List<IncidentEventDto>?,
+)
+
+internal data class IncidentEventDto(
+    @SerializedName("reviewer_name") val reviewer: String,
+    val status: String,
+    val note: String,
+    @SerializedName("created_at") val created: String,
 )
 
 internal data class OrderItemDto(
@@ -173,6 +243,12 @@ internal data class DashboardDto(
     val statuses: List<StatusCountDto>,
     val trend: List<TrendDto>,
     val recent: List<OrderDto>,
+    @SerializedName("pending_attendance") val pendingAttendance: Int? = null,
+    val present: Int? = null,
+    @SerializedName("paid_today") val paidToday: String? = null,
+    @SerializedName("paid_count") val paidCount: Int? = null,
+    @SerializedName("open_incidents") val openIncidents: Int? = null,
+    val assigned: Int? = null,
 )
 
 internal data class StatusCountDto(val status: String, val count: Int)

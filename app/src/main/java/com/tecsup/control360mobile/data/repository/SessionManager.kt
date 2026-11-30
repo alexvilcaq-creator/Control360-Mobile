@@ -88,8 +88,7 @@ internal class SessionManager(
     suspend fun demo(role: Role) = auth.withLock {
         requireSignedOut()
         clearPrivateData()
-        val account = Account(-1L - role.ordinal, "demo_${role.code}", "Alex Demo", role)
-        _access.value = Access.Active(Session(account))
+        _access.value = Access.Active(Session(DemoStore.account(role)))
     }
 
     suspend fun configure(server: String, aiPath: String) = auth.withLock {

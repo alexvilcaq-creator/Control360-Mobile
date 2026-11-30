@@ -7,14 +7,14 @@
 | `DjangoClientTest` | Secuencia de CSRF y rotación, cookies limitadas a HTTPS y origen, errores de Django y configuración de rutas. |
 | `DjangoStagingTest` | Retrofit contra una copia local de Django sobre HTTPS con datos de prueba. Ejercita autenticación, consulta de panel, pedidos y acciones, catálogo, asistencia, avisos y rutas opcionales. |
 | `test_mobile_extensions.py` | Permisos y datos visibles, estado sin Gemini, serialización de la petición al proveedor y vinculación FCM. Usa respuestas controladas del proveedor en las pruebas. |
-| `DemoNavigationTest` | Prueba instrumentada de bienvenida, navegación a pedidos y estado de IA en demostración. |
+| `DemoNavigationTest` | Pruebas instrumentadas de los tres perfiles, pedidos asignados, reporte de incidencia, registro de cobro y permisos de administración. |
 | `RoomCacheTest` | Prueba instrumentada de separación por cuenta, actualización de consultas y limpieza de Room. |
 
 El test de integración de Retrofit solo se habilita para un Django desechable en HTTPS en loopback. Prepara el esquema del repositorio web y carga cuentas y pedidos de demostración. Registra las dos extensiones y deja sin configurar la clave de Gemini para comprobar el estado pendiente. Los datos desechables se modifican durante la prueba. Restablece la base de demostración antes de repetir el escenario completo.
 
 - `CONTROL360_TEST_URL` contiene la base HTTPS de loopback.
 - `CONTROL360_TEST_CA` apunta al certificado de confianza del servidor local, usado exclusivamente por el cliente de pruebas.
-- `CONTROL360_TEST_LOGINS` apunta a un archivo privado con una línea `usuario:contraseña` por cuenta de demo. Se usan `demo_warehouse` y `demo_admin`.
+- `CONTROL360_TEST_LOGINS` apunta a un archivo privado con una línea `usuario:contraseña` por cuenta de demo. Se usan `demo_warehouse`, `demo_seller` y `demo_admin`. Prepara un pedido sin cobro a nombre de `demo_seller` y pedidos de otra cuenta para verificar los permisos.
 
 Con esas variables configuradas ejecuta `bash gradlew :app:testDebugUnitTest`. Para las pruebas instrumentadas usa un equipo de pruebas sin sesión de producción y ejecuta `bash gradlew :app:connectedDebugAndroidTest`. Para las pruebas Python añade `integration/django` al `PYTHONPATH` de la misma instalación de Django. Usa un módulo de URLs de pruebas que conserve las rutas de Django y cargue las extensiones directamente desde esa carpeta. Registra estas rutas bajo `ROOT_URLCONF` del entorno de pruebas.
 
@@ -38,6 +38,9 @@ Ejecuta `python manage.py test test_mobile_extensions` desde el backend desechab
 | Pasos | Resultado esperado |
 | --- | --- |
 | Abre **Explorar demostración** y visita pedidos. | Se muestra el rol Almacén y la app identifica los datos de ejemplo. |
+| Entra en **Preparación → Mis asignados**. Reporta una incidencia desde la ficha de un producto. | Aparecen los pedidos asignados a tu cuenta y el reporte se muestra en **Mis incidencias**. |
+| Elige Ventas en **Probar con datos de ejemplo**. Abre `PED-1080` y registra un cobro de ejemplo. | Puedes confirmar la entrega y consultar el pago en **Cobros**. |
+| Cambia a Administración y abre **Historial de cobros** o **Revisar incidencias**. | Puedes anular un cobro con motivo o revisar el reporte de Almacén. |
 | Abre `PED-1084`, expande **Historial**, acepta el pedido y confirma. | Cambia a **Aceptado** y aparece el evento del nuevo estado. |
 | Filtra **Stock bajo**, abre un producto y consulta su ubicación. | Se muestran stock, mínimo, ubicación y categoría. |
 | En **Escanear código**, prueba el [EAN-13 de ejemplo](evidencias/codigo-demo.png) y después el SKU manual `ABA-001`. | Aparece el mismo producto. Si deniegas la cámara, la entrada manual sigue disponible. |

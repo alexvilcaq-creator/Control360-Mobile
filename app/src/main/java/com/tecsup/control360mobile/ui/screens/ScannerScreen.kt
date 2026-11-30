@@ -21,6 +21,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 import com.tecsup.control360mobile.R
+import com.tecsup.control360mobile.domain.Role
 import com.tecsup.control360mobile.ui.components.*
 import com.tecsup.control360mobile.ui.theme.Amber
 import com.tecsup.control360mobile.ui.theme.Emerald
@@ -28,7 +29,7 @@ import com.tecsup.control360mobile.viewmodel.Content
 import com.tecsup.control360mobile.viewmodel.ScannerViewModel
 
 @Composable
-internal fun ScannerScreen(viewModel: ScannerViewModel, open: (Long) -> Unit, modifier: Modifier = Modifier) {
+internal fun ScannerScreen(viewModel: ScannerViewModel, role: Role, open: (Long) -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val result by viewModel.result.collectAsStateWithLifecycle()
     var code by rememberSaveable { mutableStateOf("") }
@@ -95,7 +96,7 @@ internal fun ScannerScreen(viewModel: ScannerViewModel, open: (Long) -> Unit, mo
             ContentPanel(current, { viewModel.scan(code) }) { product, cachedAt ->
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     CacheNotice(cachedAt)
-                    ProductCard(product) { open(product.id) }
+                    ProductCard(product, role) { open(product.id) }
                 }
             }
         }

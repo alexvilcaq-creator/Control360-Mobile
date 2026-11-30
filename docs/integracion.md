@@ -8,8 +8,10 @@ Se revisó el repositorio web [Control360](https://github.com/alexvilcaq-creator
 | --- | --- |
 | Acceso | `auth/csrf/`, `auth/login/`, `auth/me/`, `auth/logout/` |
 | Panel | `dashboard/` |
-| Pedidos | `orders/`, `orders/{id}/`, `orders/{id}/transition/`, `workers/` para asignación |
+| Pedidos | `orders/`, `orders/{id}/`, `orders/{id}/transition/`, `workers/` para asignación. Almacén usa `orders/?mine=true` para sus asignados. |
+| Cobros | `payments/`, `orders/{id}/payment/`, `payments/{id}/void/`. Registran pagos recibidos en el sistema. |
 | Inventario | `categories/`, `products/`, `products/{id}/`, `products/scan/?code=…`, `products/{id}/movements/` |
+| Incidencias | `incidents/` para consultar y reportar, `incidents/{id}/review/` para revisar desde Administración. |
 | Asistencia | `attendance/state/`, `attendance/punch/`, `attendance/`, `attendance-requests/`, `attendance-requests/{id}/decide/` |
 | Avisos | `notifications/`, `notifications/{id}/read/`, `notifications/read-all/` |
 

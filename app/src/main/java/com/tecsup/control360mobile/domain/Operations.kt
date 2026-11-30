@@ -5,6 +5,9 @@ enum class Role(val code: String, val label: String) {
     SELLER("seller", "Ventas"),
     WAREHOUSE("warehouse", "Almacén");
 
+    internal val canUsePayments: Boolean get() = this != WAREHOUSE
+    internal val canUseIncidents: Boolean get() = this != SELLER
+
     companion object {
         fun fromCode(code: String): Role = entries.firstOrNull { it.code == code }
             ?: throw OperationError("El servidor devolvió un rol no compatible.")
@@ -60,8 +63,10 @@ data class Order(
     val actions: List<OrderAction> = emptyList(),
     val items: List<OrderItem> = emptyList(),
     val history: List<OrderEvent> = emptyList(),
+    val payment: Payment? = null,
 ) {
     val code: String get() = "PED-${id.toString().padStart(4, '0')}"
+    internal val canRecordPayment: Boolean get() = payment == null && status != OrderStatus.CANCELLED && status != OrderStatus.UNKNOWN
 }
 
 data class OrderItem(
@@ -115,6 +120,12 @@ data class Dashboard(
     val statuses: Map<OrderStatus, Int>,
     val trend: List<TrendPoint>,
     val recent: List<Order>,
+    val pendingAttendance: Int? = null,
+    val present: Int? = null,
+    val paidToday: String? = null,
+    val paidCount: Int? = null,
+    val openIncidents: Int? = null,
+    val assigned: Int? = null,
 )
 
 enum class Punch(val code: String, val label: String) {

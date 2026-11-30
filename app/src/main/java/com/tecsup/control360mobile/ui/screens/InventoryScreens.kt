@@ -15,6 +15,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tecsup.control360mobile.R
 import com.tecsup.control360mobile.domain.Product
+import com.tecsup.control360mobile.domain.Role
 import com.tecsup.control360mobile.ui.components.*
 import com.tecsup.control360mobile.ui.theme.*
 import com.tecsup.control360mobile.viewmodel.Content
@@ -24,6 +25,7 @@ import com.tecsup.control360mobile.viewmodel.ProductViewModel
 @Composable
 internal fun InventoryScreen(
     viewModel: InventoryViewModel,
+    role: Role,
     open: (Long) -> Unit,
     scanner: () -> Unit,
     workSites: () -> Unit,
@@ -31,11 +33,17 @@ internal fun InventoryScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val categories by viewModel.categories.collectAsStateWithLifecycle()
+    val (title, subtitle) = when (role) {
+        Role.ADMIN -> "Control de inventario" to "Supervisa existencias y registra ajustes de stock."
+        Role.SELLER -> "Catálogo de ventas" to "Consulta productos activos, precios y disponibilidad."
+        Role.WAREHOUSE -> "Inventario de almacén" to "Encuentra existencias por zona, pasillo y estante."
+    }
     ScreenList(modifier) {
         item("header") {
             IllustratedHeader(
-                "Inventario", "Existencias y ubicaciones en el almacén",
-                R.drawable.warehouse_hero, R.drawable.ic_inventory,
+                title, subtitle,
+                if (role == Role.SELLER) R.drawable.art_storefront else R.drawable.warehouse_hero,
+                R.drawable.ic_inventory,
             )
         }
         item("scan") {
@@ -47,13 +55,17 @@ internal fun InventoryScreen(
                 }
             }
         }
-        item("catalog") { SectionHeading("Catálogo", "Ubicaciones", workSites) }
+        if (role != Role.SELLER) item("catalog") {
+            SectionHeading("Productos", "Ubicaciones", workSites)
+        }
         item("search") {
             SearchBox(state.filters.query, { viewModel.filters(state.filters.copy(query = it), true) }, "Producto, SKU o código")
         }
         item("filters") {
             FilterRow {
-                SelectFilter("Stock bajo", state.filters.low) { viewModel.filters(state.filters.copy(low = !state.filters.low)) }
+                if (role != Role.SELLER) {
+                    SelectFilter("Stock bajo", state.filters.low) { viewModel.filters(state.filters.copy(low = !state.filters.low)) }
+                }
                 SelectFilter("Todas las categorías", state.filters.category == null) {
                     viewModel.filters(state.filters.copy(category = null))
                 }
@@ -83,7 +95,7 @@ internal fun InventoryScreen(
                     }
                 }
                 items(content.data.distinctBy { it.id }, key = { it.id }, contentType = { "product" }) { product ->
-                    ProductCard(product) { open(product.id) }
+                    ProductCard(product, role) { open(product.id) }
                 }
                 item("more") {
                     MoreButton(state.nextPage != null, state.loadingMore, state.moreError, viewModel::more)
@@ -98,7 +110,7 @@ internal fun InventoryScreen(
 }
 
 @Composable
-internal fun ProductCard(product: Product, onClick: () -> Unit) {
+internal fun ProductCard(product: Product, role: Role, onClick: () -> Unit) {
     val tint = when {
         product.stock == 0 -> Coral
         product.lowStock -> Amber
@@ -117,16 +129,26 @@ internal fun ProductCard(product: Product, onClick: () -> Unit) {
             }
             Glyph(R.drawable.ic_next, modifier = Modifier.size(17.dp), tint = Mist)
         }
-        HorizontalDivider(Modifier.padding(vertical = 10.dp), color = Border.copy(alpha = .54f))
-        Row(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
-            Glyph(R.drawable.ic_location, modifier = Modifier.size(15.dp), tint = Sky)
-            Text(product.location ?: "Sin ubicación de almacén", color = Mist, style = MaterialTheme.typography.bodySmall)
+        if (role == Role.SELLER) {
+            Spacer(Modifier.height(8.dp))
+            Text(money(product.price), color = Emerald, style = MaterialTheme.typography.titleMedium)
+        } else {
+            HorizontalDivider(Modifier.padding(vertical = 10.dp), color = Border.copy(alpha = .54f))
+            Row(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
+                Glyph(R.drawable.ic_location, modifier = Modifier.size(15.dp), tint = Sky)
+                Text(product.location ?: "Sin ubicación de almacén", color = Mist, style = MaterialTheme.typography.bodySmall)
+            }
         }
     }
 }
 
 @Composable
-internal fun ProductDetailScreen(viewModel: ProductViewModel, canAdjust: Boolean, modifier: Modifier = Modifier) {
+internal fun ProductDetailScreen(
+    viewModel: ProductViewModel,
+    role: Role,
+    onIncident: ((Long) -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
     val state by viewModel.detail.collectAsStateWithLifecycle()
     var adjust by rememberSaveable { mutableStateOf(false) }
     ScreenColumn(modifier) {
@@ -140,6 +162,7 @@ internal fun ProductDetailScreen(viewModel: ProductViewModel, canAdjust: Boolean
                             Modifier.fillMaxWidth().height(194.dp), labelReference = true,
                         )
                         PageTitle(product.name, "${product.sku} · ${product.category}")
+                        if (role == Role.SELLER) Text(money(product.price), color = Emerald, style = MaterialTheme.typography.headlineSmall)
                         if (!product.active) Tag("Inactivo", Mist)
                         else if (product.stock == 0) Tag("Sin stock", Coral)
                         else if (product.lowStock) Tag("Stock bajo", Amber)
@@ -156,17 +179,17 @@ internal fun ProductDetailScreen(viewModel: ProductViewModel, canAdjust: Boolean
                         Box(Modifier.fillMaxWidth((product.stock.toFloat() / scale).coerceIn(0f, 1f))
                             .fillMaxHeight().background(stockColor, CircleShape))
                     }
-                    DataRow("Stock mínimo", "${product.minimum} u.")
+                    if (role != Role.SELLER) DataRow("Stock mínimo", "${product.minimum} u.")
                     DataRow("Actualización", formatDate(product.updated), R.drawable.ic_history)
                 }
-                WarehouseLocation(product.location)
+                if (role != Role.SELLER) WarehouseLocation(product.location)
                 Panel {
                     Text("Ficha del producto", style = MaterialTheme.typography.titleLarge)
                     Spacer(Modifier.height(6.dp))
                     DataRow("SKU", product.sku)
                     DataRow("Código de barras", product.barcode ?: "Sin código", R.drawable.ic_barcode)
                     DataRow("Categoría", product.category)
-                    DataRow("Precio unitario", money(product.price))
+                    if (role == Role.ADMIN) DataRow("Precio unitario", money(product.price))
                     if (product.description.isNotBlank()) {
                         HorizontalDivider(Modifier.padding(vertical = 9.dp), color = Border)
                         Text(product.description, style = MaterialTheme.typography.bodyMedium, color = Mist)
@@ -174,14 +197,19 @@ internal fun ProductDetailScreen(viewModel: ProductViewModel, canAdjust: Boolean
                 }
                 if (state.feedback != null) InfoLine(state.feedback.orEmpty(), R.drawable.ic_check, Emerald)
                 if (state.error != null) InfoLine(state.error.orEmpty(), R.drawable.ic_warning, Coral)
-                if (canAdjust && cachedAt == null) {
+                if (role == Role.ADMIN && cachedAt == null) {
                     PrimaryButton("Ajustar stock", { adjust = true }, Modifier.fillMaxWidth(), busy = state.busy, icon = R.drawable.ic_tune)
+                }
+                if (onIncident != null && cachedAt == null) {
+                    OutlinedButton({ onIncident(product.id) }, Modifier.fillMaxWidth(), enabled = !state.busy) {
+                        Text("Reportar incidencia")
+                    }
                 }
                 OutlinedButton(viewModel::refresh, Modifier.fillMaxWidth(), enabled = !state.busy) { Text("Actualizar ficha") }
             }
         }
     }
-    if (adjust) {
+    if (adjust && role == Role.ADMIN) {
         StockDialog({ adjust = false }) { delta, reason ->
             adjust = false
             viewModel.adjust(delta, reason)

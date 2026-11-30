@@ -19,6 +19,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
+import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -30,6 +31,7 @@ import com.tecsup.control360mobile.R
 import com.tecsup.control360mobile.data.local.Settings
 import com.tecsup.control360mobile.data.local.WorkSiteGeocoder
 import com.tecsup.control360mobile.data.repository.Access
+import com.tecsup.control360mobile.domain.Control360Repository
 import com.tecsup.control360mobile.domain.OrderStatus
 import com.tecsup.control360mobile.domain.RecentKind
 import com.tecsup.control360mobile.domain.Role
@@ -55,6 +57,10 @@ private object Route {
     const val PROFILE = "profile"
     const val SETTINGS = "settings"
     const val WORK_SITES = "work-sites"
+    const val PAYMENTS = "payments"
+    const val INCIDENTS = "incidents"
+    const val INCIDENT_LIST = "incidents?product={product}"
+    const val ASSIGNED_ORDERS = "assigned-orders"
     const val ORDER_LIST = "orders?status={status}"
     const val INVENTORY_LIST = "inventory?low={low}"
 
@@ -62,14 +68,27 @@ private object Route {
     fun product(id: Long) = "product/$id"
     fun orders(status: OrderStatus) = "orders?status=${status.code}"
     fun inventoryAlerts() = "inventory?low=true"
+    fun incidents(productId: Long) = "incidents?product=$productId"
 }
 
 private enum class MainTab(val route: String, val label: String, val icon: Int) {
     HOME(Route.DASHBOARD, "Inicio", R.drawable.ic_home),
     ORDERS(Route.ORDERS, "Pedidos", R.drawable.ic_orders),
     INVENTORY(Route.INVENTORY, "Inventario", R.drawable.ic_inventory),
-    ATTENDANCE(Route.ATTENDANCE, "Asistencia", R.drawable.ic_attendance),
     ASSISTANT(Route.ASSISTANT, "IA", R.drawable.ic_ai),
+    STAFF(Route.ATTENDANCE, "Personal", R.drawable.ic_person),
+    SALES(Route.ORDERS, "Ventas", R.drawable.ic_orders),
+    PAYMENTS(Route.PAYMENTS, "Cobros", R.drawable.ic_receipt),
+    CATALOG(Route.INVENTORY, "Catálogo", R.drawable.ic_inventory),
+    MY_SHIFT(Route.ATTENDANCE, "Mi jornada", R.drawable.ic_attendance),
+    PREPARATION(Route.ORDERS, "Preparación", R.drawable.ic_package),
+    INCIDENTS(Route.INCIDENTS, "Incidencias", R.drawable.ic_warning),
+}
+
+private fun Role.tabs() = when (this) {
+    Role.ADMIN -> listOf(MainTab.HOME, MainTab.ORDERS, MainTab.INVENTORY, MainTab.STAFF, MainTab.ASSISTANT)
+    Role.SELLER -> listOf(MainTab.HOME, MainTab.SALES, MainTab.PAYMENTS, MainTab.CATALOG, MainTab.MY_SHIFT)
+    Role.WAREHOUSE -> listOf(MainTab.HOME, MainTab.PREPARATION, MainTab.INVENTORY, MainTab.INCIDENTS, MainTab.MY_SHIFT)
 }
 
 @Composable
@@ -153,9 +172,16 @@ private fun OperationsNavigation(
 ) {
     val nav = rememberNavController()
     val repository = remember(session) { graph.repository(session) }
+    val role = session.account.role
+    val tabs = remember(role) { role.tabs() }
     val entry by nav.currentBackStackEntryAsState()
     val route = entry?.destination?.route?.substringBefore('?') ?: Route.DASHBOARD
-    val primary = MainTab.entries.find { it.route == route }
+    val tabRoute = when {
+        route == Route.ASSIGNED_ORDERS -> Route.ORDERS
+        route == Route.INCIDENTS && (entry?.arguments?.getLong("product") ?: 0) > 0 -> null
+        else -> route
+    }
+    val primary = tabs.find { it.route == tabRoute }
 
     LaunchedEffect(openInbox, nav) {
         if (openInbox) {
@@ -179,13 +205,16 @@ private fun OperationsNavigation(
                         Route.PROFILE -> "Cuenta"
                         Route.SETTINGS -> "Preferencias"
                         Route.WORK_SITES -> "Mapa"
+                        Route.ASSISTANT -> "Control360 IA"
+                        Route.PAYMENTS -> "Cobros"
+                        Route.INCIDENTS -> "Incidencias de inventario"
                         else -> "Control360"
                     },
                     onBack = { nav.popBackStack() },
                 )
             }
         },
-        bottomBar = { if (primary != null) NavigationTabs(primary) { nav.main(it.route) } },
+        bottomBar = { if (primary != null) NavigationTabs(tabs, primary) { nav.main(it.route) } },
     ) { padding ->
         NavHost(
             nav, Route.DASHBOARD, Modifier.padding(padding),
@@ -200,27 +229,31 @@ private fun OperationsNavigation(
                 LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { state.refresh() }
                 DashboardScreen(
                     session, content, state::refresh,
-                    orders = { nav.main(it?.let(Route::orders) ?: Route.ORDERS) },
+                    orders = { status, assigned ->
+                        val destination = if (assigned && role == Role.WAREHOUSE) Route.ASSIGNED_ORDERS
+                        else status?.let(Route::orders) ?: Route.ORDERS
+                        nav.main(destination)
+                    },
                     inventory = { alerts -> nav.main(if (alerts) Route.inventoryAlerts() else Route.INVENTORY) },
                     attendance = { nav.main(Route.ATTENDANCE) },
-                    assistant = { nav.main(Route.ASSISTANT) },
+                    assistant = { nav.navigate(Route.ASSISTANT) { launchSingleTop = true } },
                     orderDetail = { nav.navigate(Route.order(it)) },
                     workSites = { nav.navigate(Route.WORK_SITES) },
+                    scanner = { nav.navigate(Route.SCANNER) },
+                    payments = { if (role.canUsePayments) nav.main(Route.PAYMENTS) },
+                    incidents = { if (role.canUseIncidents) nav.main(Route.INCIDENTS) },
                 )
             }
-            composable(
-                Route.ORDER_LIST,
-                arguments = listOf(navArgument("status") { type = NavType.StringType; nullable = true; defaultValue = null }),
-            ) {
-                val status = it.arguments?.getString("status")?.let(OrderStatus::fromCode)?.takeUnless { it == OrderStatus.UNKNOWN }
-                val state: OrdersViewModel = viewModel { OrdersViewModel(repository, status) }
-                LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { state.resume() }
-                OrdersScreen(state, { nav.navigate(Route.order(it)) })
-            }
+            orderLists(repository, role) { nav.navigate(Route.order(it)) }
             composable(Route.ORDER, arguments = listOf(navArgument("id") { type = NavType.LongType })) {
                 val id = checkNotNull(it.arguments).getLong("id")
-                val state: OrderViewModel = viewModel { OrderViewModel(repository, id) }
+                val state: OrderViewModel = viewModel { OrderViewModel(repository, id, role) }
                 OrderDetailScreen(state)
+            }
+            if (role.canUsePayments) composable(Route.PAYMENTS) {
+                val state: PaymentsViewModel = viewModel { PaymentsViewModel(repository) }
+                LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { state.resume() }
+                PaymentsScreen(state, role) { nav.navigate(Route.order(it)) }
             }
             composable(
                 Route.INVENTORY_LIST, arguments = listOf(navArgument("low") { type = NavType.BoolType; defaultValue = false }),
@@ -230,6 +263,7 @@ private fun OperationsNavigation(
                 LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { state.resume() }
                 InventoryScreen(
                     state,
+                    role,
                     open = { nav.navigate(Route.product(it)) },
                     scanner = { nav.navigate(Route.SCANNER) },
                     workSites = { nav.navigate(Route.WORK_SITES) },
@@ -238,14 +272,30 @@ private fun OperationsNavigation(
             composable(Route.PRODUCT, arguments = listOf(navArgument("id") { type = NavType.LongType })) {
                 val id = checkNotNull(it.arguments).getLong("id")
                 val state: ProductViewModel = viewModel { ProductViewModel(repository, id) }
-                ProductDetailScreen(state, session.account.role == Role.ADMIN)
+                ProductDetailScreen(
+                    state, role,
+                    if (role.canUseIncidents) ({ product -> nav.navigate(Route.incidents(product)) }) else null,
+                )
             }
             composable(Route.SCANNER) {
                 val state: ScannerViewModel = viewModel { ScannerViewModel(repository) }
-                ScannerScreen(state, { nav.navigate(Route.product(it)) })
+                ScannerScreen(state, role, { nav.navigate(Route.product(it)) })
+            }
+            if (role.canUseIncidents) composable(
+                Route.INCIDENT_LIST,
+                arguments = listOf(navArgument("product") { type = NavType.LongType; defaultValue = 0L }),
+            ) {
+                val product = it.arguments?.getLong("product")?.takeIf { id -> id > 0L }
+                val state: IncidentsViewModel = viewModel { IncidentsViewModel(repository, role) }
+                LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { state.resume() }
+                IncidentsScreen(state, product)
             }
             composable(Route.ATTENDANCE) {
-                val state: AttendanceViewModel = viewModel { AttendanceViewModel(repository, session.account.role == Role.ADMIN) }
+                val state: AttendanceViewModel = viewModel { AttendanceViewModel(repository, role == Role.ADMIN) }
+                LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+                    state.resume()
+                    state.loadShift()
+                }
                 AttendanceScreen(state)
             }
             composable(Route.ASSISTANT) {
@@ -254,8 +304,9 @@ private fun OperationsNavigation(
             }
             composable(Route.INBOX) {
                 val state: NoticesViewModel = viewModel { NoticesViewModel(repository) }
-                NoticesScreen(state, { notice ->
+                NoticesScreen(state, role, { notice ->
                     when {
+                        notice.kind.startsWith("incident_") && role.canUseIncidents -> nav.main(Route.INCIDENTS)
                         notice.orderId != null -> nav.navigate(Route.order(notice.orderId))
                         notice.productId != null -> nav.navigate(Route.product(notice.productId))
                         notice.kind.startsWith("attendance_") -> nav.main(Route.ATTENDANCE)
@@ -284,6 +335,23 @@ private fun OperationsNavigation(
             }
         }
     }
+}
+
+private fun NavGraphBuilder.orderLists(repository: Control360Repository, role: Role, open: (Long) -> Unit) {
+    @Composable
+    fun OrderList(status: OrderStatus? = null, assigned: Boolean = false) {
+        val state: OrdersViewModel = viewModel { OrdersViewModel(repository, status, assigned) }
+        LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { state.resume() }
+        OrdersScreen(state, role, open)
+    }
+    composable(
+        Route.ORDER_LIST,
+        arguments = listOf(navArgument("status") { type = NavType.StringType; nullable = true; defaultValue = null }),
+    ) {
+        val status = it.arguments?.getString("status")?.let(OrderStatus::fromCode)?.takeUnless { it == OrderStatus.UNKNOWN }
+        OrderList(status)
+    }
+    if (role == Role.WAREHOUSE) composable(Route.ASSIGNED_ORDERS) { OrderList(assigned = true) }
 }
 
 private fun NavHostController.main(route: String) {
@@ -326,11 +394,11 @@ private fun OperationsHeader(session: Session, inbox: () -> Unit, profile: () ->
 }
 
 @Composable
-private fun NavigationTabs(current: MainTab, go: (MainTab) -> Unit) {
+private fun NavigationTabs(tabs: List<MainTab>, current: MainTab, go: (MainTab) -> Unit) {
     Column {
         HorizontalDivider(color = Border.copy(alpha = 0.58f))
         NavigationBar(containerColor = Navy) {
-            MainTab.entries.forEach { destination ->
+            tabs.forEach { destination ->
                 NavigationBarItem(
                     selected = destination == current,
                     onClick = { if (destination != current) go(destination) },

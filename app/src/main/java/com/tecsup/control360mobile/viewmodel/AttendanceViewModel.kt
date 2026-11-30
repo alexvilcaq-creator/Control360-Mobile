@@ -25,7 +25,7 @@ internal data class ActionStatus(val running: Boolean = false, val feedback: Str
 internal class AttendanceViewModel(
     private val repository: Control360Repository,
     val admin: Boolean,
-) : PagedViewModel<AttendanceFilters, AttendanceItem>(AttendanceFilters(), { filters, page ->
+) : PagedViewModel<AttendanceFilters, AttendanceItem>(AttendanceFilters(pendingOnly = admin), { filters, page ->
     val results = when (filters.tab) {
         AttendanceTab.REQUESTS -> repository.attendanceRequests(page, RequestStatus.PENDING.takeIf { filters.pendingOnly })
             .let { Page(it.items.map(AttendanceItem::Request), it.count, it.hasNext) }

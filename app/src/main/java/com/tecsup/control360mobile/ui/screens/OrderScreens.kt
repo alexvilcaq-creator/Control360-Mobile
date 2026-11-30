@@ -26,14 +26,29 @@ import com.tecsup.control360mobile.viewmodel.OrderViewModel
 import com.tecsup.control360mobile.viewmodel.OrdersViewModel
 
 @Composable
-internal fun OrdersScreen(viewModel: OrdersViewModel, open: (Long) -> Unit, modifier: Modifier = Modifier) {
+internal fun OrdersScreen(viewModel: OrdersViewModel, role: Role, open: (Long) -> Unit, modifier: Modifier = Modifier) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val (title, subtitle) = when (role) {
+        Role.ADMIN -> "Gestión de pedidos" to "Asigna operarios y supervisa la preparación y la entrega."
+        Role.SELLER -> "Mis pedidos" to "Consulta tus ventas y confirma las entregas listas."
+        Role.WAREHOUSE -> "Cola de preparación" to "Acepta pedidos pendientes y prepara los que tienes asignados."
+    }
     ScreenList(modifier) {
         item("header") {
             IllustratedHeader(
-                "Pedidos", "Sigue la preparación y la entrega.",
+                title, subtitle,
                 R.drawable.art_dispatch, R.drawable.ic_orders,
             )
+        }
+        if (role == Role.WAREHOUSE) item("queue") {
+            FilterRow {
+                SelectFilter("Todos los disponibles", !state.filters.assignedToMe) {
+                    viewModel.filters(state.filters.copy(assignedToMe = false, status = null))
+                }
+                SelectFilter("Mis asignados", state.filters.assignedToMe) {
+                    viewModel.filters(state.filters.copy(assignedToMe = true, status = null))
+                }
+            }
         }
         item("search") {
             SearchBox(state.filters.query, { viewModel.filters(state.filters.copy(query = it), true) }, "Pedido, cliente o SKU")
@@ -98,6 +113,10 @@ internal fun OrderDetailScreen(viewModel: OrderViewModel, modifier: Modifier = M
     val workers by viewModel.workers.collectAsStateWithLifecycle()
     var confirm by rememberSaveable { mutableStateOf<OrderAction?>(null) }
     var history by rememberSaveable { mutableStateOf(false) }
+    var recordPayment by rememberSaveable { mutableStateOf(false) }
+    var voidPayment by rememberSaveable { mutableStateOf(false) }
+    val order = (state.content as? Content.Ready)?.data
+    val canUsePayments = viewModel.role.canUsePayments
     ScreenColumn(modifier) {
         ContentPanel(state.content, viewModel::refresh) { order, cachedAt ->
             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -115,7 +134,7 @@ internal fun OrderDetailScreen(viewModel: OrderViewModel, modifier: Modifier = M
                     DataRow("Registro", formatDate(order.created), R.drawable.ic_calendar)
                     DataRow("Ventas", order.seller, R.drawable.ic_person)
                     DataRow("Operario", order.assignee ?: "Sin asignar", R.drawable.ic_work)
-                    DataRow("Total", money(order.total))
+                    if (canUsePayments) DataRow("Total", money(order.total))
                 }
                 SectionHeading("Productos y cantidades")
                 if (order.items.isEmpty()) {
@@ -129,7 +148,7 @@ internal fun OrderDetailScreen(viewModel: OrderViewModel, modifier: Modifier = M
                                 Column(Modifier.weight(1f)) {
                                     Text(line.name, style = MaterialTheme.typography.titleSmall)
                                     Text(
-                                        listOfNotNull(line.sku, line.location).joinToString(" · "),
+                                        listOfNotNull(line.sku, line.location.takeUnless { viewModel.role == Role.SELLER }).joinToString(" · "),
                                         color = Mist, style = MaterialTheme.typography.bodySmall,
                                     )
                                 }
@@ -186,6 +205,25 @@ internal fun OrderDetailScreen(viewModel: OrderViewModel, modifier: Modifier = M
                 } else {
                     OutlinedButton(viewModel::refresh, Modifier.fillMaxWidth()) { Text("Actualizar pedido") }
                 }
+                if (canUsePayments) {
+                    SectionHeading("Cobro del pedido")
+                    val payment = order.payment
+                    if (payment != null) {
+                        PaymentCard(payment)
+                        if (viewModel.role == Role.ADMIN && payment.isPaid && cachedAt == null) {
+                            OutlinedButton({ voidPayment = true }, Modifier.fillMaxWidth(), enabled = !state.busy) {
+                                Text("Anular cobro", color = Coral)
+                            }
+                        }
+                    } else if (cachedAt == null && order.canRecordPayment) {
+                        PrimaryButton(
+                            "Registrar cobro", { recordPayment = true }, Modifier.fillMaxWidth(),
+                            busy = state.busy, icon = R.drawable.ic_receipt,
+                        )
+                    } else if (cachedAt == null) {
+                        Text("Sin cobro registrado", color = Mist, style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
             }
         }
     }
@@ -193,6 +231,19 @@ internal fun OrderDetailScreen(viewModel: OrderViewModel, modifier: Modifier = M
         OrderConfirmation(action, workers, viewModel::loadWorkers, { confirm = null }) { worker, note ->
             confirm = null
             viewModel.confirm(action, worker, note)
+        }
+    }
+    if (canUsePayments && recordPayment && order?.canRecordPayment == true) {
+        RecordPaymentDialog(order, { recordPayment = false }) { method, cash, reference ->
+            recordPayment = false
+            viewModel.recordPayment(method, cash, reference)
+        }
+    }
+    val payment = order?.payment
+    if (viewModel.role == Role.ADMIN && voidPayment && payment?.isPaid == true) {
+        VoidPaymentDialog(payment, { voidPayment = false }) { reason ->
+            voidPayment = false
+            viewModel.voidPayment(reason)
         }
     }
 }
