@@ -57,11 +57,11 @@ internal class Control360Widget : GlanceAppWidget() {
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Image(
-                    ImageProvider(R.drawable.ic_brand), null, GlanceModifier.size(20.dp),
-                    colorFilter = ColorFilter.tint(emphasis),
+                    ImageProvider(R.drawable.ic_vendia_mark), null, GlanceModifier.size(20.dp),
                 )
                 Spacer(GlanceModifier.width(8.dp))
-                Text("Control360", style = TextStyle(color = white, fontWeight = FontWeight.Bold, fontSize = 16.sp))
+                Text(LocalContext.current.getString(R.string.app_name),
+                    style = TextStyle(color = white, fontWeight = FontWeight.Bold, fontSize = 16.sp))
             }
             Spacer(GlanceModifier.height(7.dp))
             if (snapshot == null) {

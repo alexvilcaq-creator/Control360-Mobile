@@ -16,6 +16,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -41,7 +42,7 @@ internal fun WelcomeScreen(
     var visible by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { visible = true }
     ScreenColumn(modifier) {
-        Control360Logo(Modifier.width(206.dp).height(55.dp))
+        VendiaLogo()
         Spacer(Modifier.height(6.dp))
         AnimatedVisibility(visible, enter = fadeIn() + slideInVertically { it / 5 }) {
             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -57,7 +58,6 @@ internal fun WelcomeScreen(
                         listOf(Color.Transparent, Navy.copy(alpha = 0.26f)),
                     )))
                 }
-                Text("Control360 Móvil", style = MaterialTheme.typography.displaySmall)
                 Text(
                     "Consulta pedidos, localiza productos y gestiona tu turno desde el almacén.",
                     style = MaterialTheme.typography.bodyLarge, color = Mist,
@@ -103,9 +103,9 @@ internal fun LoginScreen(
     }
 
     ScreenColumn(modifier) {
-        Control360Logo(Modifier.width(206.dp).height(55.dp))
+        VendiaLogo()
         IllustratedHeader(
-            "Iniciar sesión", "Usa tu cuenta de Control360 web.",
+            "Iniciar sesión", "Usa tu cuenta del sistema web.",
             R.drawable.art_security, R.drawable.ic_lock, compact = true,
         )
         if (notice != null && form.error == null) InfoLine(notice, tint = Amber)
@@ -159,7 +159,7 @@ internal fun LoginScreen(
                 }
                 if (form.error != null) InfoLine(form.error, R.drawable.ic_warning, Coral)
                 PrimaryButton(
-                    "Entrar a Control360", submit, Modifier.fillMaxWidth(),
+                    stringResource(R.string.sign_in_action, stringResource(R.string.app_name)), submit, Modifier.fillMaxWidth(),
                     enabled = settings.server.isNotBlank(), busy = form.busy, icon = R.drawable.ic_next,
                 )
             }
@@ -186,13 +186,13 @@ internal fun ServerScreen(
     var url by rememberSaveable(settings.server) { mutableStateOf(settings.server) }
     var ai by rememberSaveable(settings.assistantPath) { mutableStateOf(settings.assistantPath) }
     ScreenColumn(modifier) {
-        PageTitle("Conexión", "Usa la dirección HTTPS desde la que tu equipo accede a Control360.")
+        PageTitle("Conexión", "Escribe la dirección HTTPS de tu servidor.")
         Panel {
             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 OutlinedTextField(
                     url, { url = it.take(512) }, Modifier.fillMaxWidth(), singleLine = true,
                     label = { Text("Dirección del servidor") },
-                    placeholder = { Text("https://control360.tuempresa.com/") },
+                    placeholder = { Text("https://servidor.tuempresa.com/") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
                 )
                 OutlinedTextField(

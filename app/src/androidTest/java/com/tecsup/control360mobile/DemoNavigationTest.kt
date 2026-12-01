@@ -45,9 +45,16 @@ class DemoNavigationTest {
     @Test
     fun warehousePreparesAssignedOrdersAndReportsAnIncident() {
         waitFor("Usuario o correo")
+        compose.onNodeWithText("Vendia").assertIsDisplayed()
         back()
         clickInColumn("Explorar demostración")
-        waitFor("Hola, Alex")
+        waitFor("Panel de almacén")
+        compose.onNodeWithText("Vendia").assertIsDisplayed()
+        compose.onNodeWithText("Hola,", substring = true).assertDoesNotExist()
+        compose.onNodeWithContentDescription("Perfil y ajustes").performClick()
+        waitFor("Operario de almacén")
+        compose.onNodeWithText("Alex", substring = true).assertDoesNotExist()
+        back()
         compose.onNodeWithText("Cobros").assertDoesNotExist()
         compose.onNodeWithText("Personal").assertDoesNotExist()
         click("Preparación")
@@ -67,7 +74,7 @@ class DemoNavigationTest {
         waitFor("Incidencia registrada.")
         compose.onNodeWithText("Revisar incidencia").assertDoesNotExist()
         click("Inicio")
-        clickInColumn("Control360 IA")
+        clickInColumn("Vendia IA")
         waitFor("Configuración pendiente")
         compose.onNodeWithText("Configuración pendiente").assertIsDisplayed()
     }
@@ -75,7 +82,7 @@ class DemoNavigationTest {
     @Test
     fun sellerCollectsAnOwnOrderAndAdministrationCanReviewIt() {
         enterDemo("Ventas")
-        waitFor("Hola, Lucía")
+        waitFor("Panel de ventas")
         compose.onNodeWithText("Incidencias").assertDoesNotExist()
         compose.onNodeWithText("Personal").assertDoesNotExist()
         click("Ventas")
@@ -98,7 +105,7 @@ class DemoNavigationTest {
         compose.onNode(hasText("Cerrar sesión") and hasClickAction() and hasAnyAncestor(isDialog())).performClick()
 
         enterDemo("Administración")
-        waitFor("Hola, Carla")
+        waitFor("Panel de administración")
         compose.onNodeWithText("Mi jornada").assertDoesNotExist()
         click("Personal")
         waitFor("Asistencia del personal")
@@ -113,7 +120,7 @@ class DemoNavigationTest {
     @Test
     fun warehouseMapZoomsAndLocatesTheProductInItsRegisteredShelf() {
         enterDemo("Almacén")
-        waitFor("Hola, Alex")
+        waitFor("Panel de almacén")
         click("Inventario")
         waitFor("Inventario de almacén")
         compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Mapa del almacén"))

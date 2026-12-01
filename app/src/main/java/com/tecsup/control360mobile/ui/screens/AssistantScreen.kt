@@ -13,6 +13,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tecsup.control360mobile.R
@@ -52,7 +53,7 @@ internal fun AssistantScreen(
         ) {
             AnimatedVisibility(!keyboardVisible, enter = fadeIn(), exit = fadeOut()) {
                 IllustratedHeader(
-                    "Control360 IA", "Análisis de pedidos e inventario",
+                    stringResource(R.string.assistant_name), "Análisis de pedidos e inventario",
                     R.drawable.art_assistant, R.drawable.ic_ai, compact = state.messages.isNotEmpty(),
                 )
             }
@@ -60,7 +61,7 @@ internal fun AssistantScreen(
                 StatePanel(
                     "Configuración pendiente",
                     if (demo) "El asistente necesita una sesión real y el servicio Gemini habilitado en el servidor."
-                    else "Habilita la extensión de Gemini en Control360 y registra su ruta en el perfil.",
+                    else "Habilita la extensión de Gemini en el servidor y registra su ruta en el perfil.",
                     R.drawable.ic_ai, Sky, "Ver configuración".takeUnless { demo },
                     configure.takeUnless { demo },
                 )
@@ -78,7 +79,7 @@ internal fun AssistantScreen(
                         item {
                             Panel(color = PanelHigh) {
                                 Text("¿Qué quieres revisar?", style = MaterialTheme.typography.titleLarge)
-                                Text("Consulta datos autorizados de Control360 con Gemini.", color = Mist)
+                                Text("Consulta los datos de tu cuenta con Gemini.", color = Mist)
                                 TextButton({ question = example }, contentPadding = PaddingValues(horizontal = 2.dp)) {
                                     Text(example)
                                 }
@@ -108,7 +109,7 @@ internal fun AssistantScreen(
                             Panel(color = PanelHigh) {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                     CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                                    Text("Analizando los datos de Control360…", style = MaterialTheme.typography.bodyMedium)
+                                    Text("Analizando los datos…", style = MaterialTheme.typography.bodyMedium)
                                 }
                             }
                         }

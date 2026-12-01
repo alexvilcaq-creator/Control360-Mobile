@@ -88,7 +88,7 @@ internal fun WarehouseMapScreen(viewModel: WarehouseMapViewModel, demo: Boolean,
             when (val data = locationState) {
                 is Content.Ready -> if (data.data.isEmpty()) {
                     item("empty-map") {
-                        StatePanel("Sin ubicaciones de almacén", "Registra zonas, pasillos y estantes en Control360 web.", R.drawable.ic_map)
+                        StatePanel("Sin ubicaciones de almacén", "Registra zonas, pasillos y estantes en el sistema web.", R.drawable.ic_map)
                     }
                 } else {
                     item("plan") {

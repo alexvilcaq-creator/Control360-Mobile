@@ -15,7 +15,7 @@ internal class DemoStore {
             val name = when (role) {
                 Role.ADMIN -> "Carla Demo"
                 Role.SELLER -> "Lucía Demo"
-                Role.WAREHOUSE -> "Alex Demo"
+                Role.WAREHOUSE -> "Operario de almacén"
             }
             return Account(-1L - role.ordinal, "demo_${role.code}", name, role)
         }
@@ -150,7 +150,7 @@ internal class DemoStore {
             WarehouseLocation(demoLocations.size + 1L, zone, aisle, level)
         }
         return Product(
-            id, sku, barcode, name, "Artículo de ejemplo del catálogo de Control360.", category, categoryId,
+            id, sku, barcode, name, "Artículo del catálogo de demostración.", category, categoryId,
             location, stock, min, price, true, now().toString(), locationId = shelf.id,
         )
     }

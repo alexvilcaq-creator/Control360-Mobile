@@ -46,7 +46,7 @@ Para cambiar de perfil en la demo, cierra sesión y elige un rol en **Iniciar se
 
 ## Laboratorio 14 · Widget
 
-Mantén presionada la pantalla de inicio del teléfono, abre la lista de widgets y agrega **Control360 Móvil**. El widget muestra pedidos pendientes, alertas de stock y un acceso a la aplicación. Al cerrar sesión presenta el estado de acceso. Si la última actualización supera 30 minutos, el siguiente refresco muestra **Sin datos recientes** hasta validar una nueva lectura.
+Mantén presionada la pantalla de inicio del teléfono, abre la lista de widgets y agrega **Vendia**. El widget muestra pedidos pendientes, alertas de stock y un acceso a la aplicación. Al cerrar sesión presenta el estado de acceso. Si la última actualización supera 30 minutos, el siguiente refresco muestra **Sin datos recientes** hasta validar una nueva lectura.
 
 ## Laboratorio Pomodoro · Notificaciones
 

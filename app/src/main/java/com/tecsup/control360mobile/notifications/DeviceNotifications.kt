@@ -19,12 +19,13 @@ import com.tecsup.control360mobile.domain.Notice
 internal const val OPEN_INBOX = "com.tecsup.control360mobile.OPEN_INBOX"
 
 internal class DeviceNotifications(private val context: Context) {
+    private val appName = context.getString(R.string.app_name)
     private val manager = context.getSystemService(NotificationManager::class.java)
     private val compat = NotificationManagerCompat.from(context)
 
     init {
         manager.createNotificationChannels(listOf(
-            NotificationChannel(EVENTS, "Operaciones de Control360", NotificationManager.IMPORTANCE_DEFAULT).apply {
+            NotificationChannel(EVENTS, "Operaciones de $appName", NotificationManager.IMPORTANCE_DEFAULT).apply {
                 description = "Cambios en pedidos, inventario y solicitudes de asistencia."
             },
             NotificationChannel(REST, "Pausas de trabajo", NotificationManager.IMPORTANCE_DEFAULT).apply {
@@ -44,14 +45,14 @@ internal class DeviceNotifications(private val context: Context) {
         val text = if (items.size == 1) {
             items.first().message
         } else {
-            "Tienes ${items.size} actualizaciones de Control360."
+            "Tienes ${items.size} actualizaciones."
         }
         compat.notify(INBOX_ID, builder(EVENTS, true)
-            .setContentTitle("Novedades de Control360")
+            .setContentTitle("Novedades de $appName")
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setPublicVersion(builder(EVENTS, true)
-                .setContentTitle("Control360 Móvil")
+                .setContentTitle(appName)
                 .setContentText("Tienes nuevas actualizaciones.")
                 .build())
             .build())

@@ -12,6 +12,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -44,7 +45,7 @@ internal fun DashboardScreen(
 ) {
     val role = session.account.role
     ScreenColumn(modifier) {
-        DashboardHero(session)
+        DashboardHero(role)
         when (role) {
             Role.ADMIN -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 QuickAccess("Historial de cobros", "Consulta y anula pagos", R.drawable.ic_receipt, Sky, payments, Modifier.weight(1f))
@@ -52,7 +53,7 @@ internal fun DashboardScreen(
             }
             Role.SELLER -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 QuickAccess("Escanear producto", "Precio y disponibilidad", R.drawable.ic_scan, Sky, scanner, Modifier.weight(1f))
-                QuickAccess("Control360 IA", "Consulta tus pedidos", R.drawable.ic_ai, Emerald, assistant, Modifier.weight(1f))
+                QuickAccess(stringResource(R.string.assistant_name), "Consulta tus pedidos", R.drawable.ic_ai, Emerald, assistant, Modifier.weight(1f))
             }
             Role.WAREHOUSE -> {
                 WarehouseMapLink(warehouseMap)
@@ -145,24 +146,21 @@ internal fun DashboardScreen(
             Role.SELLER -> Unit
             Role.WAREHOUSE -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 QuickAccess("Escanear producto", "SKU y ubicación interna", R.drawable.ic_scan, Sky, scanner, Modifier.weight(1f))
-                QuickAccess("Control360 IA", "Consulta operativa", R.drawable.ic_ai, Emerald, assistant, Modifier.weight(1f))
+                QuickAccess(stringResource(R.string.assistant_name), "Consulta operativa", R.drawable.ic_ai, Emerald, assistant, Modifier.weight(1f))
             }
         }
     }
 }
 
 @Composable
-private fun DashboardHero(session: Session) {
-    val firstName = session.account.name.trim().substringBefore(' ')
-    val role = session.account.role
-    val (artwork, description) = when (role) {
-        Role.ADMIN -> R.drawable.art_team to "Supervisa pedidos, inventario y asistencia."
-        Role.SELLER -> R.drawable.art_storefront to "Consulta tus pedidos, cobros y entregas."
-        Role.WAREHOUSE -> R.drawable.warehouse_hero to "Prepara tus pedidos y ubica productos."
+private fun DashboardHero(role: Role) {
+    val (artwork, title, description) = when (role) {
+        Role.ADMIN -> Triple(R.drawable.art_team, "Panel de administración", "Supervisa pedidos, inventario y asistencia.")
+        Role.SELLER -> Triple(R.drawable.art_storefront, "Panel de ventas", "Consulta tus pedidos, cobros y entregas.")
+        Role.WAREHOUSE -> Triple(R.drawable.warehouse_hero, "Panel de almacén", "Prepara tus pedidos y ubica productos.")
     }
     IllustratedSurface(artwork, minimumHeight = 176.dp) {
-        Tag(role.label, Sky)
-        Text("Hola, $firstName", style = MaterialTheme.typography.headlineLarge, color = Snow)
+        Text(title, style = MaterialTheme.typography.headlineLarge, color = Snow)
         Text(description, color = Snow, style = MaterialTheme.typography.bodyMedium)
     }
 }

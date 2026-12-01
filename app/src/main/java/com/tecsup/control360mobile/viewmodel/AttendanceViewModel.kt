@@ -59,7 +59,7 @@ internal class AttendanceViewModel(
     fun decide(id: Long, decision: RequestStatus, note: String) {
         if (!admin || decision == RequestStatus.PENDING) return
         if (decision == RequestStatus.REJECTED && note.isBlank()) return
-        act("Revisión registrada por Control360.") { repository.decide(id, decision, note) }
+        act("Revisión registrada.") { repository.decide(id, decision, note) }
     }
 
     private fun act(success: String, send: suspend () -> AttendanceRequest) {

@@ -13,6 +13,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -212,10 +213,10 @@ private fun OperationsNavigation(
                         Route.SETTINGS -> "Preferencias"
                         Route.WORK_SITES -> "Mapa"
                         Route.WAREHOUSE_MAP -> "Mapa del almacén"
-                        Route.ASSISTANT -> "Control360 IA"
+                        Route.ASSISTANT -> stringResource(R.string.assistant_name)
                         Route.PAYMENTS -> "Cobros"
                         Route.INCIDENTS -> "Incidencias de inventario"
-                        else -> "Control360"
+                        else -> stringResource(R.string.app_name)
                     },
                     onBack = { nav.popBackStack() },
                 )
@@ -400,7 +401,7 @@ private fun OperationsHeader(session: Session, inbox: () -> Unit, profile: () ->
             horizontalArrangement = Arrangement.spacedBy(9.dp),
         ) {
             Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                Control360Logo(Modifier.widthIn(max = 172.dp).fillMaxWidth().height(42.dp))
+                VendiaLogo()
             }
             if (session.isDemo) Tag("Demo", Sky, dot = false)
             IconButton(inbox) { Glyph(R.drawable.ic_notifications, "Notificaciones", tint = Mist) }

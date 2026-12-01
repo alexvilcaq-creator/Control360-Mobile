@@ -15,6 +15,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -217,7 +218,7 @@ internal fun SettingsScreen(
             Panel {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     IconTile(R.drawable.ic_ai, Emerald)
-                    RowTitle("Control360 IA", "Extensión Gemini del servidor")
+                    RowTitle(stringResource(R.string.assistant_name), "Extensión Gemini del servidor")
                 }
                 Spacer(Modifier.height(10.dp))
                 OutlinedTextField(

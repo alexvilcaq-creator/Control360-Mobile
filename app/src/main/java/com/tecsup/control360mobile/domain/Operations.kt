@@ -205,4 +205,4 @@ open class OperationError(message: String, val status: Int? = null, cause: Throw
     Exception(message, cause)
 
 class AssistantNotConfigured :
-    OperationError("Configura la ruta de Control360 IA y habilita Gemini en el servidor.")
+    OperationError("Configura la ruta del asistente y habilita Gemini en el servidor.")

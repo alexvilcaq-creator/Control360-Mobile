@@ -1,4 +1,4 @@
-# Exposición de Control360 Móvil
+# Exposición de Vendia
 
 ## Guion para la exposición
 
@@ -14,7 +14,7 @@
 
 | Tiempo | Qué mostrar | Narración breve |
 | --- | --- | --- |
-| 0:00–0:25 | Bienvenida y acceso | «Control360 Móvil reúne las operaciones de tienda y almacén». Identifica si usas la demostración o un servidor de pruebas. |
+| 0:00–0:25 | Bienvenida y acceso | «Vendia reúne las operaciones de tienda y almacén». Identifica si usas la demostración o un servidor de pruebas. |
 | 0:25–0:55 | Panel y gráfico | «El panel trae pedidos pendientes, preparación, productos y alertas según la cuenta». |
 | 0:55–1:35 | Pedido, productos e historial | «El operario revisa cantidades y confirma la acción autorizada». Muestra el nuevo estado. |
 | 1:35–2:10 | Inventario y cámara | Escanea el código de prueba, muestra la ficha y señala la ubicación. |

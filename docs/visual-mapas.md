@@ -2,7 +2,7 @@
 
 ## Recursos visuales
 
-Las ilustraciones de la tienda, el acceso, los pedidos, el equipo y el asistente se crearon para Control360 Móvil. Las fichas de inventario usan fotografías referenciales de abarrotes, bebidas, limpieza, hogar o paquetería, según la categoría. El arte se guarda en WebP con dimensiones acotadas en `app/src/main/res/drawable-nodpi`. Los iconos de interfaz usan vectores de Material Design Icons con la licencia incluida en este repositorio. [Licencia de Material Design Icons](licenses/Material-Design-Icons.txt)
+Las ilustraciones de la tienda, el acceso, los pedidos, el equipo y el asistente se crearon para Vendia. Las fichas de inventario usan fotografías referenciales de abarrotes, bebidas, limpieza, hogar o paquetería, según la categoría. El arte se guarda en WebP con dimensiones acotadas en `app/src/main/res/drawable-nodpi`. Los iconos de interfaz usan vectores de Material Design Icons con la licencia incluida en este repositorio. [Licencia de Material Design Icons](licenses/Material-Design-Icons.txt)
 
 El panel muestra el volumen de pedidos de los últimos siete días y la distribución por estado a partir de la información recibida del repositorio. Los cambios de estado usan colores, iconos y un indicador de progreso. Inventario separa **Zona**, **Pasillo** y **Estante** en la ficha de cada producto.
 
@@ -53,7 +53,7 @@ Una clave ficticia de prueba permitió comprobar la generación del manifiesto y
 
 La pantalla de inicio muestra el logo sobre azul marino con una animación breve de opacidad y escala. Al terminar, abre el formulario de acceso o recupera la sesión y abre el panel. Puedes volver desde **Acceso** para ver la bienvenida de la app.
 
-El archivo `app/src/main/res/drawable/control360_logo.png` contiene la variante oscura de Control360 web. Para usar el logo de brújula de la referencia, reemplaza ese PNG por el original con el mismo nombre. Un PNG con fondo transparente permite que se vea el azul marino del inicio. [Logo de Control360 web](https://github.com/alexvilcaq-creator/Control360/blob/0543e14b92587d50c8eee277ddb06719310d0d17/frontend/public/brand/control360-dark.svg)
+El inicio dibuja el símbolo vectorial de la marca y el texto de `app_name`. Compartir el recurso de texto mantiene el nombre **Vendia** en el inicio, la cabecera y el acceso directo de Android. [Símbolo del proyecto web](https://github.com/alexvilcaq-creator/Control360/blob/0543e14b92587d50c8eee277ddb06719310d0d17/frontend/public/brand/isotipo-dark.svg)
 
 ## Probar el mapa del almacén
 

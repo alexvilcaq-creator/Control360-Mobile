@@ -25,7 +25,7 @@ internal fun NoticesScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val action by viewModel.action.collectAsStateWithLifecycle()
     ScreenColumn(modifier) {
-        PageTitle("Notificaciones", "Eventos vinculados a tu cuenta de Control360.")
+        PageTitle("Notificaciones", "Eventos vinculados a tu cuenta.")
         action.error?.let { InfoLine(it, R.drawable.ic_warning, Coral) }
         ContentPanel(state.content, viewModel::refresh) { items, _ ->
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {

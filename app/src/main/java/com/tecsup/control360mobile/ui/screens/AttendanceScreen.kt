@@ -75,7 +75,7 @@ internal fun AttendanceScreen(viewModel: AttendanceViewModel, modifier: Modifier
         AlertDialog(
             onDismissRequest = { punch = null },
             title = { Text("Solicitar ${request.label.lowercase()}") },
-            text = { Text("Control360 registrará la hora de la solicitud y la enviará a administración.") },
+            text = { Text("La solicitud se enviará a administración con la hora de registro.") },
             confirmButton = { TextButton({ punch = null; viewModel.punch(request) }) { Text("Enviar solicitud") } },
             dismissButton = { TextButton({ punch = null }) { Text("Volver") } },
         )

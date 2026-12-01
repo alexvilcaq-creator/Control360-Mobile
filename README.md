@@ -1,4 +1,4 @@
-# Control360 Móvil
+# Vendia
 
 Aplicación Android para supervisar pedidos, ubicar productos, consultar existencias y gestionar asistencia en una tienda con almacén. Proyecto final de **Programación en Móviles · TECSUP**.
 
@@ -26,7 +26,7 @@ El modo demostración funciona sin servidor. Los cambios que hagas allí se mant
 | Avisos | Bandeja de Django, lectura individual o total, sincronización diferida y recordatorios opcionales de pausa. |
 | Perfil | Cuenta, consultas recientes, permisos de avisos y configuración de servicios. |
 | Widget | Resumen de pedidos pendientes y alertas con acceso a la app. Muestra un estado de acceso o sin datos cuando corresponde. |
-| Control360 IA | Chat con Gemini mediante una extensión de Django. Usa datos autorizados por el rol y muestra el estado de configuración cuando falta la extensión. |
+| Vendia IA | Chat con Gemini mediante una extensión de Django. Usa datos autorizados por el rol y muestra el estado de configuración cuando falta la extensión. |
 
 ## Tecnologías y arquitectura
 
@@ -49,7 +49,7 @@ El repositorio entrega al ViewModel el resultado de cada lectura o acción. El s
 ## Servicios externos
 
 - **Control360**. Usa el servidor Django del [proyecto web](https://github.com/alexvilcaq-creator/Control360). El [contrato e instrucciones de HTTPS](docs/integracion.md#servidor-control360) explican los endpoints y la conexión desde un teléfono.
-- **Gemini**. Instala la [extensión Django](integration/django/control360_assistant.py) y configura la clave en el servidor. Sigue [la guía de Gemini](docs/integracion.md#control360-ia-con-gemini).
+- **Gemini**. Instala la extensión Django y configura la clave en el servidor. [Extensión Django](integration/django/control360_assistant.py) · [Guía de Gemini](docs/integracion.md#vendia-ia-con-gemini)
 - **Firebase Cloud Messaging**. La app sincroniza avisos de Django con WorkManager. Para avisos push opcionales, usa [la guía de Firebase](docs/integracion.md#firebase-cloud-messaging-opcional).
 - **Google Maps**. Registra una ubicación comercial en la app. La clave Android para el mapa integrado se configura localmente. [Diseño, fotos y guía de Maps](docs/visual-mapas.md)
 

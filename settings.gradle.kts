@@ -22,6 +22,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "Control360Mobile"
+rootProject.name = "Vendia"
 include(":app")
- 

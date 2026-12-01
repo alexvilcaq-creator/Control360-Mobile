@@ -69,7 +69,7 @@ internal class DjangoCookieJar(
 }
 
 internal class NetworkError(cause: IOException) :
-    OperationError("No se pudo conectar con Control360. Comprueba la red y vuelve a intentar.", cause = cause)
+    OperationError("No se pudo conectar con el servidor. Comprueba la red y vuelve a intentar.", cause = cause)
 
 internal class DjangoClient(
     private val base: HttpUrl,

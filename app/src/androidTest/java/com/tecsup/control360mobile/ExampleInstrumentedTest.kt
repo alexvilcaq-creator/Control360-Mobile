@@ -20,5 +20,6 @@ class ExampleInstrumentedTest {
         // Context of the app under test.
         val appContext = InstrumentationRegistry.getInstrumentation().targetContext
         assertEquals("com.tecsup.control360mobile", appContext.packageName)
+        assertEquals("Vendia", appContext.applicationInfo.loadLabel(appContext.packageManager).toString())
     }
 }
