@@ -18,6 +18,8 @@ interface Control360Repository {
     ): Read<Page<Product>>
 
     suspend fun categories(): Read<List<Category>>
+    suspend fun warehouseLocations(): Read<List<WarehouseLocation>>
+    suspend fun warehouseProducts(): List<WarehouseProduct>
     suspend fun product(id: Long): Read<Product>
     suspend fun scan(code: String): Read<Product>
     suspend fun adjustStock(id: Long, delta: Int, reason: String): StockAdjustment

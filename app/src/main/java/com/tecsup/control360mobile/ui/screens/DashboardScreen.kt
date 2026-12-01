@@ -36,6 +36,7 @@ internal fun DashboardScreen(
     assistant: () -> Unit,
     orderDetail: (Long) -> Unit,
     workSites: () -> Unit,
+    warehouseMap: () -> Unit,
     scanner: () -> Unit,
     payments: () -> Unit,
     incidents: () -> Unit,
@@ -53,7 +54,10 @@ internal fun DashboardScreen(
                 QuickAccess("Escanear producto", "Precio y disponibilidad", R.drawable.ic_scan, Sky, scanner, Modifier.weight(1f))
                 QuickAccess("Control360 IA", "Consulta tus pedidos", R.drawable.ic_ai, Emerald, assistant, Modifier.weight(1f))
             }
-            Role.WAREHOUSE -> WorkSitesLink(workSites)
+            Role.WAREHOUSE -> {
+                WarehouseMapLink(warehouseMap)
+                WorkSitesLink(workSites)
+            }
         }
         ContentPanel(content, refresh) { dashboard, cachedAt ->
             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {

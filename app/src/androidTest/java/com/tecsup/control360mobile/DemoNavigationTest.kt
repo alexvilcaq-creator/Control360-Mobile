@@ -1,6 +1,9 @@
 package com.tecsup.control360mobile
 
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasScrollToIndexAction
@@ -13,12 +16,17 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.pinch
+import androidx.compose.ui.test.swipe
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.runBlocking
 import org.junit.After
+import org.junit.Assert.assertNotEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -36,6 +44,8 @@ class DemoNavigationTest {
 
     @Test
     fun warehousePreparesAssignedOrdersAndReportsAnIncident() {
+        waitFor("Usuario o correo")
+        back()
         clickInColumn("Explorar demostración")
         waitFor("Hola, Alex")
         compose.onNodeWithText("Cobros").assertDoesNotExist()
@@ -100,8 +110,43 @@ class DemoNavigationTest {
         compose.onNodeWithText("Anular cobro").assertExists()
     }
 
+    @Test
+    fun warehouseMapZoomsAndLocatesTheProductInItsRegisteredShelf() {
+        enterDemo("Almacén")
+        waitFor("Hola, Alex")
+        click("Inventario")
+        waitFor("Inventario de almacén")
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Mapa del almacén"))
+        click("Mapa del almacén")
+        waitFor("Plano esquemático")
+        val map = compose.onNodeWithContentDescription("Plano interactivo del almacén")
+        val initialZoom = map.fetchSemanticsNode().config[SemanticsProperties.StateDescription]
+        map.performTouchInput {
+            pinch(
+                start0 = center - Offset(36f, 38f), end0 = center - Offset(78f, 80f),
+                start1 = center + Offset(36f, 38f), end1 = center + Offset(78f, 80f),
+            )
+            swipe(center + Offset(0f, 35f), center - Offset(0f, 55f))
+        }
+        assertNotEquals(initialZoom, map.fetchSemanticsNode().config[SemanticsProperties.StateDescription])
+        compose.onNodeWithContentDescription("Restablecer plano").performClick()
+        val shelf = compose.onNodeWithContentDescription("Zona B · Pasillo 02 · Estante E1")
+        shelf.performClick().assertIsSelected()
+        val list = compose.onNode(hasScrollToIndexAction())
+        list.performScrollToNode(hasText("Agua mineral · 625 ml"))
+        compose.onNodeWithText("Agua mineral · 625 ml").assertIsDisplayed()
+        compose.onNodeWithText("Té helado · 500 ml").assertDoesNotExist()
+
+        list.performScrollToIndex(0)
+        compose.onNode(hasSetTextAction()).performTextInput("BEB-002")
+        click("Agua mineral · 625 ml")
+        waitFor("Plano esquemático")
+        shelf.assertIsSelected()
+        assertNotEquals(initialZoom, map.fetchSemanticsNode().config[SemanticsProperties.StateDescription])
+    }
+
     private fun enterDemo(role: String) {
-        clickInColumn("Iniciar sesión")
+        waitFor("Usuario o correo")
         clickInColumn("Probar con datos de ejemplo")
         clickInColumn(role)
     }

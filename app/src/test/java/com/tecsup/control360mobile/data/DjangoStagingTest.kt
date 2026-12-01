@@ -65,6 +65,11 @@ class DjangoStagingTest {
         val product = warehouse.read { products(null, null, null, 1).results.first().toModel() }
         val scan = warehouse.read { scan(product.barcode ?: product.sku).toModel() }
         assertEquals(product.id, scan.id)
+        val locations = warehouse.read { locations(1).results.map(LocationDto::toModel) }
+        val mapProduct = warehouse.read { products(null, null, null, 1, ordering = "id").results.first().toWarehouseProduct() }
+        val shelf = locations.single { it.id == mapProduct.locationId }
+        assertEquals(listOf(shelf.zone, shelf.aisle, shelf.shelf).joinToString(" / "), mapProduct.locationLabel)
+        assertEquals(product.locationId, scan.locationId)
         assertTrue(warehouse.read { categories(1).results }.isNotEmpty())
         val state = warehouse.read { attendanceState().toModel() }
         assertTrue(state.linked)

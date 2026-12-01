@@ -24,6 +24,8 @@ internal class DemoStore {
     val lock = Mutex()
     val warehouseWorker = Worker(1, account(Role.WAREHOUSE).name)
     val operators = listOf(warehouseWorker, Worker(2, "Diego Demo"))
+    private val demoLocations = linkedMapOf<String, WarehouseLocation>()
+    val locations: Collection<WarehouseLocation> get() = demoLocations.values
     val products = listOf(
         sample(1, "ABA-001", "Arroz extra · 5 kg", 38, 10, "Abarrotes", 1, "A · 01 · E2", "24.90", "2003600000010"),
         sample(2, "BEB-002", "Agua mineral · 625 ml", 6, 12, "Bebidas", 2, "B · 02 · E1", "1.90", "2003600000027"),
@@ -142,10 +144,16 @@ internal class DemoStore {
     private fun sample(
         id: Long, sku: String, name: String, stock: Int, min: Int, category: String,
         categoryId: Long, location: String, price: String, barcode: String,
-    ) = Product(
-        id, sku, barcode, name, "Artículo de ejemplo del catálogo de Control360.", category, categoryId,
-        location, stock, min, price, true, now().toString(),
-    )
+    ): Product {
+        val shelf = demoLocations.getOrPut(location) {
+            val (zone, aisle, level) = location.split('·').map(String::trim)
+            WarehouseLocation(demoLocations.size + 1L, zone, aisle, level)
+        }
+        return Product(
+            id, sku, barcode, name, "Artículo de ejemplo del catálogo de Control360.", category, categoryId,
+            location, stock, min, price, true, now().toString(), locationId = shelf.id,
+        )
+    }
 
     private fun Product.toLine(quantity: Int) = OrderItem(id, sku, name, quantity, location)
 }
@@ -285,6 +293,14 @@ internal class DemoOperations(
 
     override suspend fun categories(): Read<List<Category>> = local {
         Read(store.products.map { Category(it.categoryId, it.category) }.distinct().sortedBy { it.name })
+    }
+
+    override suspend fun warehouseLocations(): Read<List<WarehouseLocation>> = local {
+        Read(store.locations.sortedWith(compareBy(WarehouseLocation::zone, WarehouseLocation::aisle, WarehouseLocation::shelf)))
+    }
+
+    override suspend fun warehouseProducts(): List<WarehouseProduct> = local {
+        store.products.map { WarehouseProduct(it.id, it.name, it.sku, it.stock, it.locationId, it.location) }
     }
 
     override suspend fun product(id: Long): Read<Product> = local {

@@ -29,6 +29,7 @@ internal fun InventoryScreen(
     open: (Long) -> Unit,
     scanner: () -> Unit,
     workSites: () -> Unit,
+    warehouseMap: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -46,6 +47,7 @@ internal fun InventoryScreen(
                 R.drawable.ic_inventory,
             )
         }
+        if (role != Role.SELLER) item("warehouse-map") { WarehouseMapLink(warehouseMap) }
         item("scan") {
             Panel(onClick = scanner, color = PanelHigh) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -147,6 +149,7 @@ internal fun ProductDetailScreen(
     viewModel: ProductViewModel,
     role: Role,
     onIncident: ((Long) -> Unit)?,
+    onWarehouseMap: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.detail.collectAsStateWithLifecycle()
@@ -182,7 +185,9 @@ internal fun ProductDetailScreen(
                     if (role != Role.SELLER) DataRow("Stock mínimo", "${product.minimum} u.")
                     DataRow("Actualización", formatDate(product.updated), R.drawable.ic_history)
                 }
-                if (role != Role.SELLER) WarehouseLocation(product.location)
+                if (role != Role.SELLER) {
+                    WarehouseLocationPanel(product.location, product.locationId?.let { id -> { onWarehouseMap(id) } })
+                }
                 Panel {
                     Text("Ficha del producto", style = MaterialTheme.typography.titleLarge)
                     Spacer(Modifier.height(6.dp))
@@ -218,7 +223,7 @@ internal fun ProductDetailScreen(
 }
 
 @Composable
-private fun WarehouseLocation(location: String?) {
+private fun WarehouseLocationPanel(location: String?, openMap: (() -> Unit)?) {
     val parts = location.orEmpty().split('/', '·').map(String::trim)
     Panel {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -240,6 +245,10 @@ private fun WarehouseLocation(location: String?) {
             }
         } else {
             Text(location?.takeIf(String::isNotBlank) ?: "Sin ubicación asignada", color = Mist)
+        }
+        if (openMap != null) {
+            Spacer(Modifier.height(8.dp))
+            OutlinedButton(openMap, Modifier.fillMaxWidth()) { Text("Ver estante en el mapa") }
         }
     }
 }

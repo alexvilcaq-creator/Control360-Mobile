@@ -41,10 +41,7 @@ internal fun WelcomeScreen(
     var visible by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { visible = true }
     ScreenColumn(modifier) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            BrandMark(44.dp)
-            Text("Control360", style = MaterialTheme.typography.titleLarge)
-        }
+        Control360Logo(Modifier.width(206.dp).height(55.dp))
         Spacer(Modifier.height(6.dp))
         AnimatedVisibility(visible, enter = fadeIn() + slideInVertically { it / 5 }) {
             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -88,6 +85,8 @@ internal fun LoginScreen(
     onLogin: (String, String) -> Unit,
     onConfigure: () -> Unit,
     onDemo: (Role) -> Unit,
+    notice: String?,
+    retrySession: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     var username by rememberSaveable { mutableStateOf("") }
@@ -104,10 +103,15 @@ internal fun LoginScreen(
     }
 
     ScreenColumn(modifier) {
+        Control360Logo(Modifier.width(206.dp).height(55.dp))
         IllustratedHeader(
             "Iniciar sesión", "Usa tu cuenta de Control360 web.",
             R.drawable.art_security, R.drawable.ic_lock, compact = true,
         )
+        if (notice != null && form.error == null) InfoLine(notice, tint = Amber)
+        if (retrySession != null) {
+            OutlinedButton(retrySession, enabled = !form.busy, modifier = Modifier.fillMaxWidth()) { Text("Recuperar sesión") }
+        }
         if (settings.server.isBlank()) {
             Panel(padding = 12.dp) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {

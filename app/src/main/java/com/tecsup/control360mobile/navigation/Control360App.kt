@@ -1,5 +1,6 @@
 package com.tecsup.control360mobile.navigation
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -8,6 +9,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -57,6 +59,8 @@ private object Route {
     const val PROFILE = "profile"
     const val SETTINGS = "settings"
     const val WORK_SITES = "work-sites"
+    const val WAREHOUSE_MAP = "warehouse-map"
+    const val WAREHOUSE_MAP_LOCATION = "warehouse-map?location={location}"
     const val PAYMENTS = "payments"
     const val INCIDENTS = "incidents"
     const val INCIDENT_LIST = "incidents?product={product}"
@@ -69,6 +73,7 @@ private object Route {
     fun orders(status: OrderStatus) = "orders?status=${status.code}"
     fun inventoryAlerts() = "inventory?low=true"
     fun incidents(productId: Long) = "incidents?product=$productId"
+    fun warehouseMap(locationId: Long) = "warehouse-map?location=$locationId"
 }
 
 private enum class MainTab(val route: String, val label: String, val icon: Int) {
@@ -97,23 +102,16 @@ internal fun Control360App(graph: AppGraph, openInbox: Boolean, consumeInbox: ()
     val access by model.access.collectAsStateWithLifecycle()
     val settings by model.settings.collectAsStateWithLifecycle()
     val form by model.form.collectAsStateWithLifecycle()
+    var introFinished by rememberSaveable { mutableStateOf(false) }
 
-    when (val state = access) {
-        Access.Checking -> Box(
-            Modifier.fillMaxSize().background(Navy).safeDrawingPadding(),
-            contentAlignment = Alignment.Center,
-        ) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(15.dp),
-            ) {
-                BrandMark(66.dp)
-                Text("Control360 Móvil", style = MaterialTheme.typography.titleLarge)
-                CircularProgressIndicator(Modifier.size(23.dp), strokeWidth = 2.dp)
-            }
-        }
-        is Access.SignedOut -> PublicNavigation(state, settings, form, model)
-        is Access.Active -> key(state.session) {
+    val state = access
+    when {
+        !introFinished || state == Access.Checking -> SplashScreen(
+            animateIntro = !introFinished, checking = state == Access.Checking,
+            onIntroFinished = { introFinished = true },
+        )
+        state is Access.SignedOut -> PublicNavigation(state, settings, form, model)
+        state is Access.Active -> key(state.session) {
             OperationsNavigation(graph, state.session, settings, model::logout, openInbox, consumeInbox)
         }
     }
@@ -123,17 +121,23 @@ internal fun Control360App(graph: AppGraph, openInbox: Boolean, consumeInbox: ()
 private fun PublicNavigation(access: Access.SignedOut, settings: Settings, form: FormStatus, model: AppViewModel) {
     val nav = rememberNavController()
     val current by nav.currentBackStackEntryAsState()
+    val goBack: () -> Unit = {
+        model.clearError()
+        if (nav.previousBackStackEntry != null) nav.popBackStack()
+        else nav.navigate(Route.WELCOME) { popUpTo(Route.LOGIN) { inclusive = true } }
+    }
+    BackHandler(current?.destination?.route == Route.LOGIN && nav.previousBackStackEntry == null, goBack)
     Scaffold(
         containerColor = Navy,
         topBar = {
             val route = current?.destination?.route
             if (route == Route.LOGIN || route == Route.SERVER) {
-                Header(if (route == Route.LOGIN) "Acceso" else "Configuración", onBack = { model.clearError(); nav.popBackStack() })
+                Header(if (route == Route.LOGIN) "Acceso" else "Configuración", onBack = goBack)
             }
         },
     ) { padding ->
         NavHost(
-            nav, Route.WELCOME, Modifier.padding(padding).imePadding(),
+            nav, Route.LOGIN, Modifier.padding(padding).imePadding(),
             enterTransition = { fadeIn(tween(220)) + slideInVertically(tween(220)) { it / 26 } },
             exitTransition = { fadeOut(tween(150)) },
         ) {
@@ -150,6 +154,8 @@ private fun PublicNavigation(access: Access.SignedOut, settings: Settings, form:
                     settings, form, model::login,
                     { model.clearError(); nav.navigate(Route.SERVER) },
                     model::demo,
+                    notice = access.message,
+                    retrySession = { model.restore() }.takeIf { access.retry },
                 )
             }
             composable(Route.SERVER) {
@@ -205,6 +211,7 @@ private fun OperationsNavigation(
                         Route.PROFILE -> "Cuenta"
                         Route.SETTINGS -> "Preferencias"
                         Route.WORK_SITES -> "Mapa"
+                        Route.WAREHOUSE_MAP -> "Mapa del almacén"
                         Route.ASSISTANT -> "Control360 IA"
                         Route.PAYMENTS -> "Cobros"
                         Route.INCIDENTS -> "Incidencias de inventario"
@@ -239,6 +246,7 @@ private fun OperationsNavigation(
                     assistant = { nav.navigate(Route.ASSISTANT) { launchSingleTop = true } },
                     orderDetail = { nav.navigate(Route.order(it)) },
                     workSites = { nav.navigate(Route.WORK_SITES) },
+                    warehouseMap = { nav.navigate(Route.WAREHOUSE_MAP) },
                     scanner = { nav.navigate(Route.SCANNER) },
                     payments = { if (role.canUsePayments) nav.main(Route.PAYMENTS) },
                     incidents = { if (role.canUseIncidents) nav.main(Route.INCIDENTS) },
@@ -267,6 +275,7 @@ private fun OperationsNavigation(
                     open = { nav.navigate(Route.product(it)) },
                     scanner = { nav.navigate(Route.SCANNER) },
                     workSites = { nav.navigate(Route.WORK_SITES) },
+                    warehouseMap = { nav.navigate(Route.WAREHOUSE_MAP) },
                 )
             }
             composable(Route.PRODUCT, arguments = listOf(navArgument("id") { type = NavType.LongType })) {
@@ -275,7 +284,16 @@ private fun OperationsNavigation(
                 ProductDetailScreen(
                     state, role,
                     if (role.canUseIncidents) ({ product -> nav.navigate(Route.incidents(product)) }) else null,
+                    onWarehouseMap = { location -> nav.navigate(Route.warehouseMap(location)) },
                 )
+            }
+            if (role != Role.SELLER) composable(
+                Route.WAREHOUSE_MAP_LOCATION,
+                arguments = listOf(navArgument("location") { type = NavType.LongType; defaultValue = 0L }),
+            ) {
+                val locationId = it.arguments?.getLong("location")?.takeIf { id -> id > 0L }
+                val state: WarehouseMapViewModel = viewModel { WarehouseMapViewModel(repository, locationId) }
+                WarehouseMapScreen(state, session.isDemo) { id -> nav.navigate(Route.product(id)) }
             }
             composable(Route.SCANNER) {
                 val state: ScannerViewModel = viewModel { ScannerViewModel(repository) }
@@ -381,8 +399,9 @@ private fun OperationsHeader(session: Session, inbox: () -> Unit, profile: () ->
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(9.dp),
         ) {
-            BrandMark(36.dp)
-            Text("Control360", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                Control360Logo(Modifier.widthIn(max = 172.dp).fillMaxWidth().height(42.dp))
+            }
             if (session.isDemo) Tag("Demo", Sky, dot = false)
             IconButton(inbox) { Glyph(R.drawable.ic_notifications, "Notificaciones", tint = Mist) }
             IconButton(profile, Modifier.semantics { contentDescription = "Perfil y ajustes" }) {

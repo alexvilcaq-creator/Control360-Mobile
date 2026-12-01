@@ -8,7 +8,7 @@ Aplicación Android para supervisar pedidos, ubicar productos, consultar existen
 2. Instala **Android SDK Platform 37.0** y **Android SDK Build-Tools 36.0.0** en SDK Manager.
 3. Selecciona **JDK 25** como Gradle JDK y sincroniza. El proyecto usa el wrapper de **Gradle 9.5.0**.
 4. Selecciona la configuración **app**. Ejecuta en Android **API 26 o superior**. Si usas un teléfono, activa la depuración USB y autoriza tu equipo.
-5. Pulsa **Explorar demostración** para entrar como operario con datos de ejemplo. En **Iniciar sesión → Probar con datos de ejemplo** puedes elegir otro rol. Para trabajar con datos reales, configura la dirección HTTPS de tu servidor Control360 e inicia sesión con tu cuenta.
+5. En **Iniciar sesión**, pulsa **Probar con datos de ejemplo** y elige un rol. Para trabajar con datos reales, configura la dirección HTTPS de tu servidor Control360 e inicia sesión con tu cuenta.
 
 El modo demostración funciona sin servidor. Los cambios que hagas allí se mantienen en memoria mientras el proceso de la app sigue activo. Usa el [código de ejemplo](docs/evidencias/codigo-demo.png) para probar el lector desde otro dispositivo o escribe el SKU `ABA-001`.
 
@@ -21,6 +21,7 @@ El modo demostración funciona sin servidor. Los cambios que hagas allí se mant
 | Pedidos | Búsqueda por código, cliente o SKU, filtros, ficha, productos, historial y transiciones autorizadas por el servidor. |
 | Inventario | Fotos con Coil, alertas por stock bajo, ficha con zona, pasillo y estante, escáner y ajuste de existencias para administración. |
 | Mapa de ubicaciones | Tiendas, sucursales y almacenes guardados en el dispositivo. Incluye marcadores en Maps Compose y la acción **Cómo llegar**. |
+| Mapa del almacén | Plano interno con estantes seleccionables, zoom y búsqueda por nombre o SKU. Usa las ubicaciones registradas y el stock del catálogo de Django. |
 | Asistencia | Estado del turno, solicitudes de entrada y salida, historial de jornadas y aprobación o rechazo por administración. |
 | Avisos | Bandeja de Django, lectura individual o total, sincronización diferida y recordatorios opcionales de pausa. |
 | Perfil | Cuenta, consultas recientes, permisos de avisos y configuración de servicios. |

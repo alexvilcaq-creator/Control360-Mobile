@@ -48,3 +48,18 @@ Con la propiedad vacía, la aplicación compila y permite guardar ubicaciones, c
 Gradle compiló la aplicación sin una clave de Maps y compiló el código de pruebas instrumentadas. Pasaron las once pruebas JVM, incluida la integración con una instancia desechable de Django por HTTPS. Las pruebas nuevas verificaron URLs de fotos, configuración por dirección y validación de coordenadas. Lint registró cero errores y trece advertencias.
 
 Una clave ficticia de prueba permitió comprobar la generación del manifiesto y la activación del componente. La verificación del mapa dibujado, los marcadores y la geocodificación queda pendiente en un dispositivo Android con una clave válida.
+
+## Inicio animado
+
+La pantalla de inicio muestra el logo sobre azul marino con una animación breve de opacidad y escala. Al terminar, abre el formulario de acceso o recupera la sesión y abre el panel. Puedes volver desde **Acceso** para ver la bienvenida de la app.
+
+El archivo `app/src/main/res/drawable/control360_logo.png` contiene la variante oscura de Control360 web. Para usar el logo de brújula de la referencia, reemplaza ese PNG por el original con el mismo nombre. Un PNG con fondo transparente permite que se vea el azul marino del inicio. [Logo de Control360 web](https://github.com/alexvilcaq-creator/Control360/blob/0543e14b92587d50c8eee277ddb06719310d0d17/frontend/public/brand/control360-dark.svg)
+
+## Probar el mapa del almacén
+
+1. Entra como **Almacén** o **Administración** y abre **Inventario → Mapa del almacén**.
+2. Toca un estante y consulta los productos que le corresponden. Usa dos dedos para acercar o alejar el plano y arrástralo para recorrerlo. También hay controles de zoom y de restablecimiento.
+3. En la demostración busca `BEB-002` y toca **Agua mineral · 625 ml**. Se resalta el estante **B2 · E1** y se muestra su contenido. En una sesión real busca un SKU de tu catálogo.
+4. Para ir al plano desde un producto con ubicación, abre su ficha y toca **Ver estante en el mapa**.
+
+El plano agrupa los registros de `GET api/v1/locations/` por zona. Cruza el ID del estante con el campo `location` de todas las páginas de `GET api/v1/products/`. Por ejemplo, la zona B con pasillo `02` se rotula `B2` dentro del plano y el estante conserva su código. Recepción, preparación, despacho y entrada orientan el esquema. La distribución es ilustrativa. Registra las ubicaciones reales en Control360 web para que aparezcan en Android.

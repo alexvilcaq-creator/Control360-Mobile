@@ -77,6 +77,15 @@ internal class RemoteOperations(
         allPages { page -> read { categories(page) } }.map { Category(it.id, it.name) }
     }
 
+    override suspend fun warehouseLocations(): Read<List<WarehouseLocation>> = cached("warehouse/locations") {
+        allPages { page -> read { locations(page).convert(LocationDto::toModel) } }
+    }
+
+    override suspend fun warehouseProducts(): List<WarehouseProduct> = allPages { page ->
+        // Django pagina el catálogo completo. El plano cruza los IDs de ubicación de cada página.
+        read { products(null, null, null, page, ordering = "id").convert(ProductDto::toWarehouseProduct) }
+    }
+
     override suspend fun product(id: Long): Read<Product> =
         cached("product/$id") { read { product(id).toModel(baseUrl) } }.also {
             visit(RecentKind.PRODUCT, id, it.value.name)
@@ -203,6 +212,8 @@ internal class RemoteOperations(
             addAll(page.results)
         } while (page.next != null)
     }
+
+    private fun <T, R> PageDto<T>.convert(map: (T) -> R) = PageDto(count, next, results.map(map))
 
     private fun String.orderSearch(): String? {
         val value = trim()

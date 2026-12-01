@@ -14,6 +14,8 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -67,16 +69,6 @@ internal fun IconTile(
         contentAlignment = Alignment.Center,
     ) {
         Glyph(icon, modifier = Modifier.size(size * 0.50f), tint = tint)
-    }
-}
-
-@Composable
-internal fun BrandMark(size: Dp = 42.dp) {
-    Box(
-        Modifier.size(size).clip(RoundedCornerShape(size * 0.28f)).background(Emerald),
-        contentAlignment = Alignment.Center,
-    ) {
-        Glyph(R.drawable.ic_brand, modifier = Modifier.size(size * 0.62f), tint = Navy)
     }
 }
 
@@ -170,6 +162,7 @@ internal fun ScreenColumn(
 @Composable
 internal fun ScreenList(
     modifier: Modifier = Modifier,
+    state: LazyListState = rememberLazyListState(),
     content: LazyListScope.() -> Unit,
 ) {
     Box(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
@@ -177,6 +170,7 @@ internal fun ScreenList(
             modifier = Modifier.widthIn(max = 760.dp).fillMaxSize(),
             contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
+            state = state,
             content = content,
         )
     }

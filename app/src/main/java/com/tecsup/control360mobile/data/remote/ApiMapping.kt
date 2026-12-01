@@ -49,9 +49,13 @@ internal fun ProductDto.toModel(base: HttpUrl? = null): Product {
     val source = photo?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }?.asString
     return Product(
         id, sku, barcode, name, description, category, categoryId, location, stock, minimum, price,
-        active, updated, resolvePhotoUrl(source, base),
+        active, updated, resolvePhotoUrl(source, base), locationId,
     )
 }
+
+internal fun LocationDto.toModel() = WarehouseLocation(id, zone, aisle, shelf)
+
+internal fun ProductDto.toWarehouseProduct() = WarehouseProduct(id, name, sku, stock, locationId, location)
 
 internal fun resolvePhotoUrl(source: String?, base: HttpUrl?): String? {
     val value = source?.trim()?.takeIf(String::isNotEmpty) ?: return null

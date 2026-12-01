@@ -61,6 +61,7 @@ internal interface DjangoApi {
         @Query("category") category: Long?,
         @Query("stock") stock: String?,
         @Query("page") page: Int,
+        @Query("ordering") ordering: String? = null,
     ): PageDto<ProductDto>
 
     @GET(API + "products/{id}/")
@@ -83,6 +84,9 @@ internal interface DjangoApi {
 
     @GET(API + "categories/")
     suspend fun categories(@Query("page") page: Int): PageDto<CategoryDto>
+
+    @GET(API + "locations/")
+    suspend fun locations(@Query("page") page: Int): PageDto<LocationDto>
 
     @GET(API + "attendance/state/")
     suspend fun attendanceState(): AttendanceStateDto
@@ -212,6 +216,7 @@ internal data class OrderEventDto(
 
 internal data class WorkerDto(val id: Long, val name: String, val role: String, val active: Boolean)
 internal data class CategoryDto(val id: Long, val name: String)
+internal data class LocationDto(val id: Long, val zone: String, val aisle: String, val shelf: String)
 
 internal data class ProductDto(
     val id: Long,
@@ -228,6 +233,7 @@ internal data class ProductDto(
     @SerializedName("is_active") val active: Boolean,
     @SerializedName("updated_at") val updated: String,
     @SerializedName(value = "photo_url", alternate = ["image_url"]) val photo: JsonElement? = null,
+    @SerializedName("location") val locationId: Long? = null,
 )
 
 internal data class MovementInputDto(val delta: Int, val reason: String)
