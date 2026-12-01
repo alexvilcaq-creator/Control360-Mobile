@@ -118,13 +118,12 @@ class DemoNavigationTest {
     }
 
     @Test
-    fun warehouseMapZoomsAndLocatesTheProductInItsRegisteredShelf() {
-        enterDemo("Almacén")
-        waitFor("Panel de almacén")
-        click("Inventario")
-        waitFor("Inventario de almacén")
-        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Mapa del almacén"))
-        click("Mapa del almacén")
+    fun salesProfileMapZoomsAndLocatesTheProductInItsRegisteredShelf() {
+        enterDemo("Ventas")
+        waitFor("Panel de ventas")
+        compose.onNodeWithContentDescription("Perfil y ajustes").performClick()
+        clickInColumn("Mapa del almacén")
+        waitFor("Buscar producto")
         waitFor("Plano esquemático")
         val map = compose.onNodeWithContentDescription("Plano interactivo del almacén")
         val initialZoom = map.fetchSemanticsNode().config[SemanticsProperties.StateDescription]
@@ -148,8 +147,16 @@ class DemoNavigationTest {
         compose.onNode(hasSetTextAction()).performTextInput("BEB-002")
         click("Agua mineral · 625 ml")
         waitFor("Plano esquemático")
+        compose.onNodeWithText("Estante B2 · E1").assertIsDisplayed()
         shelf.assertIsSelected()
         assertNotEquals(initialZoom, map.fetchSemanticsNode().config[SemanticsProperties.StateDescription])
+
+        click("Sedes")
+        waitFor("Tiendas, sucursales y almacenes")
+        compose.onNodeWithContentDescription("Plano interactivo del almacén").assertDoesNotExist()
+        click("Almacén")
+        waitFor("Estante B2 · E1")
+        shelf.assertIsSelected()
     }
 
     private fun enterDemo(role: String) {

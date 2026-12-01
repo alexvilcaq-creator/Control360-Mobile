@@ -51,9 +51,9 @@ internal fun WarehouseMapScreen(viewModel: WarehouseMapViewModel, demo: Boolean,
     ScreenList(Modifier.imePadding(), state = listState) {
         item("search") {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (demo) Tag("Ubicaciones de demostración", Sky, dot = false)
-                SectionHeading("Localizar producto", "Actualizar", viewModel::refresh)
+                SectionHeading("Buscar producto", "Actualizar", viewModel::refresh)
                 SearchBox(query, viewModel::search, "Nombre del producto o SKU")
+                if (demo) Tag("Datos de demostración", Sky, dot = false)
             }
         }
         if (query.isNotBlank()) {
@@ -85,6 +85,16 @@ internal fun WarehouseMapScreen(viewModel: WarehouseMapViewModel, demo: Boolean,
                 else -> item("search-status") { ContentPanel(data, viewModel::loadCatalog) { _, _ -> } }
             }
         } else {
+            if (selected != null) {
+                item("selected") {
+                    Panel(color = PanelHigh, padding = 10.dp) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            IconTile(R.drawable.ic_map, Amber, 34.dp)
+                            RowTitle("Estante ${selected.aisleCode} · ${selected.shelf}", selected.label, Modifier.weight(1f))
+                        }
+                    }
+                }
+            }
             when (val data = locationState) {
                 is Content.Ready -> if (data.data.isEmpty()) {
                     item("empty-map") {
@@ -105,14 +115,6 @@ internal fun WarehouseMapScreen(viewModel: WarehouseMapViewModel, demo: Boolean,
             }
 
             if (selected != null) {
-                item("selected") {
-                    Panel(color = PanelHigh, padding = 12.dp) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            IconTile(R.drawable.ic_map, Amber, 36.dp)
-                            RowTitle("Estante ${selected.aisleCode} · ${selected.shelf}", selected.label, Modifier.weight(1f))
-                        }
-                    }
-                }
                 when (val data = catalog) {
                     is Content.Ready -> {
                         val products = data.data.at(selected.id)

@@ -28,7 +28,6 @@ internal fun InventoryScreen(
     role: Role,
     open: (Long) -> Unit,
     scanner: () -> Unit,
-    workSites: () -> Unit,
     warehouseMap: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -58,7 +57,7 @@ internal fun InventoryScreen(
             }
         }
         if (role != Role.SELLER) item("catalog") {
-            SectionHeading("Productos", "Ubicaciones", workSites)
+            SectionHeading("Productos")
         }
         item("search") {
             SearchBox(state.filters.query, { viewModel.filters(state.filters.copy(query = it), true) }, "Producto, SKU o código")

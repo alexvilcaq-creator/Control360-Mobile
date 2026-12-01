@@ -11,12 +11,13 @@ internal data class PlanZone(val name: String, val bounds: Rect, val shelves: Li
 
 internal class WarehousePlanLayout(locations: List<WarehouseLocation>) {
     val width = 420f
-    private val margin = 15f
-    private val aisle = 20f
+    private val margin = 20f
+    private val aisle = 24f
     private val zoneWidth = (width - 2 * margin - aisle) / 2
     val zones: List<PlanZone>
     val clearances: List<Float>
     val areaTop: Float
+    val wallBottom: Float
     val height: Float
 
     init {
@@ -35,16 +36,17 @@ internal class WarehousePlanLayout(locations: List<WarehouseLocation>) {
         }
         clearances = paths
         areaTop = top
-        height = areaTop + 116f
+        wallBottom = areaTop + 150f
+        height = wallBottom + 34f
     }
 
     private fun zone(name: String, locations: List<WarehouseLocation>, left: Float, top: Float): PlanZone {
         val padding = 9f
         val shelfWidth = (zoneWidth - 3 * padding) / 2
-        val shelfHeight = 54f
+        val shelfHeight = 44f
         val shelves = locations.mapIndexed { index, location ->
             val x = left + padding + (index % 2) * (shelfWidth + padding)
-            val y = top + 37f + (index / 2) * (shelfHeight + padding)
+            val y = top + 37f + (index / 2) * (shelfHeight + 19f)
             PlanShelf(location, Rect(x, y, x + shelfWidth, y + shelfHeight))
         }
         return PlanZone(name, Rect(left, top, left + zoneWidth, shelves.last().bounds.bottom + padding), shelves)

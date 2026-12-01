@@ -300,7 +300,8 @@ internal class DemoOperations(
     }
 
     override suspend fun warehouseProducts(): List<WarehouseProduct> = local {
-        store.products.map { WarehouseProduct(it.id, it.name, it.sku, it.stock, it.locationId, it.location) }
+        store.products.filter { role != Role.SELLER || it.active }
+            .map { WarehouseProduct(it.id, it.name, it.sku, it.stock, it.locationId, it.location) }
     }
 
     override suspend fun product(id: Long): Read<Product> = local {

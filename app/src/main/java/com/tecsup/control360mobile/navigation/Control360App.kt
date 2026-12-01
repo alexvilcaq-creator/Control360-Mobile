@@ -61,7 +61,7 @@ private object Route {
     const val SETTINGS = "settings"
     const val WORK_SITES = "work-sites"
     const val WAREHOUSE_MAP = "warehouse-map"
-    const val WAREHOUSE_MAP_LOCATION = "warehouse-map?location={location}"
+    const val WAREHOUSE_MAP_LOCATION = "$WAREHOUSE_MAP?location={location}"
     const val PAYMENTS = "payments"
     const val INCIDENTS = "incidents"
     const val INCIDENT_LIST = "incidents?product={product}"
@@ -74,7 +74,7 @@ private object Route {
     fun orders(status: OrderStatus) = "orders?status=${status.code}"
     fun inventoryAlerts() = "inventory?low=true"
     fun incidents(productId: Long) = "incidents?product=$productId"
-    fun warehouseMap(locationId: Long) = "warehouse-map?location=$locationId"
+    fun warehouseMap(locationId: Long) = "$WAREHOUSE_MAP?location=$locationId"
 }
 
 private enum class MainTab(val route: String, val label: String, val icon: Int) {
@@ -189,6 +189,7 @@ private fun OperationsNavigation(
         else -> route
     }
     val primary = tabs.find { it.route == tabRoute }
+    val openMap: () -> Unit = { nav.navigate(Route.WORK_SITES) { launchSingleTop = true } }
 
     LaunchedEffect(openInbox, nav) {
         if (openInbox) {
@@ -211,8 +212,7 @@ private fun OperationsNavigation(
                         Route.INBOX -> "Bandeja"
                         Route.PROFILE -> "Cuenta"
                         Route.SETTINGS -> "Preferencias"
-                        Route.WORK_SITES -> "Mapa"
-                        Route.WAREHOUSE_MAP -> "Mapa del almacén"
+                        Route.WORK_SITES, Route.WAREHOUSE_MAP -> "Mapa"
                         Route.ASSISTANT -> stringResource(R.string.assistant_name)
                         Route.PAYMENTS -> "Cobros"
                         Route.INCIDENTS -> "Incidencias de inventario"
@@ -246,8 +246,7 @@ private fun OperationsNavigation(
                     attendance = { nav.main(Route.ATTENDANCE) },
                     assistant = { nav.navigate(Route.ASSISTANT) { launchSingleTop = true } },
                     orderDetail = { nav.navigate(Route.order(it)) },
-                    workSites = { nav.navigate(Route.WORK_SITES) },
-                    warehouseMap = { nav.navigate(Route.WAREHOUSE_MAP) },
+                    warehouseMap = openMap,
                     scanner = { nav.navigate(Route.SCANNER) },
                     payments = { if (role.canUsePayments) nav.main(Route.PAYMENTS) },
                     incidents = { if (role.canUseIncidents) nav.main(Route.INCIDENTS) },
@@ -275,8 +274,7 @@ private fun OperationsNavigation(
                     role,
                     open = { nav.navigate(Route.product(it)) },
                     scanner = { nav.navigate(Route.SCANNER) },
-                    workSites = { nav.navigate(Route.WORK_SITES) },
-                    warehouseMap = { nav.navigate(Route.WAREHOUSE_MAP) },
+                    warehouseMap = openMap,
                 )
             }
             composable(Route.PRODUCT, arguments = listOf(navArgument("id") { type = NavType.LongType })) {
@@ -287,14 +285,6 @@ private fun OperationsNavigation(
                     if (role.canUseIncidents) ({ product -> nav.navigate(Route.incidents(product)) }) else null,
                     onWarehouseMap = { location -> nav.navigate(Route.warehouseMap(location)) },
                 )
-            }
-            if (role != Role.SELLER) composable(
-                Route.WAREHOUSE_MAP_LOCATION,
-                arguments = listOf(navArgument("location") { type = NavType.LongType; defaultValue = 0L }),
-            ) {
-                val locationId = it.arguments?.getLong("location")?.takeIf { id -> id > 0L }
-                val state: WarehouseMapViewModel = viewModel { WarehouseMapViewModel(repository, locationId) }
-                WarehouseMapScreen(state, session.isDemo) { id -> nav.navigate(Route.product(id)) }
             }
             composable(Route.SCANNER) {
                 val state: ScannerViewModel = viewModel { ScannerViewModel(repository) }
@@ -339,20 +329,46 @@ private fun OperationsNavigation(
                     session, state,
                     { item -> nav.navigate(if (item.kind == RecentKind.ORDER) Route.order(item.id) else Route.product(item.id)) },
                     onSettings = { nav.navigate(Route.SETTINGS) },
-                    onWorkSites = { nav.navigate(Route.WORK_SITES) },
+                    onMap = openMap,
                     onLogout = logout,
                 )
             }
-            composable(Route.WORK_SITES) {
-                val context = LocalContext.current.applicationContext
-                val state: WorkSitesViewModel = viewModel { WorkSitesViewModel(graph, session, WorkSiteGeocoder(context)) }
-                WorkSitesScreen(state)
-            }
+            locationMaps(graph, repository, session) { id -> nav.navigate(Route.product(id)) }
             composable(Route.SETTINGS) {
                 val state: ProfileViewModel = viewModel { ProfileViewModel(graph, session) }
                 SettingsScreen(session, settings, state)
             }
         }
+    }
+}
+
+private fun NavGraphBuilder.locationMaps(
+    graph: AppGraph,
+    repository: Control360Repository,
+    session: Session,
+    openProduct: (Long) -> Unit,
+) {
+    @Composable
+    fun MapDestination(locationId: Long? = null) {
+        LocationsScreen(
+            plan = {
+                val state: WarehouseMapViewModel = viewModel { WarehouseMapViewModel(repository, locationId) }
+                WarehouseMapScreen(state, session.isDemo, openProduct)
+            },
+            sites = {
+                val context = LocalContext.current.applicationContext
+                val state: WorkSitesViewModel = viewModel { WorkSitesViewModel(graph, session, WorkSiteGeocoder(context)) }
+                WorkSitesScreen(state)
+            },
+        )
+    }
+
+    composable(Route.WORK_SITES) { MapDestination() }
+    composable(
+        Route.WAREHOUSE_MAP_LOCATION,
+        arguments = listOf(navArgument("location") { type = NavType.LongType; defaultValue = 0L }),
+    ) {
+        MapDestination(it.arguments?.getLong("location")?.takeIf { id -> id > 0L })
     }
 }
 

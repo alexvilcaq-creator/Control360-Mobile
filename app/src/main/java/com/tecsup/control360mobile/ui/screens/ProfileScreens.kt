@@ -34,7 +34,7 @@ internal fun ProfileScreen(
     model: ProfileViewModel,
     onRecent: (Recent) -> Unit,
     onSettings: () -> Unit,
-    onWorkSites: () -> Unit,
+    onMap: () -> Unit,
     onLogout: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -59,7 +59,7 @@ internal fun ProfileScreen(
                 Glyph(R.drawable.ic_next, tint = Mist)
             }
         }
-        WorkSitesLink(onWorkSites)
+        WarehouseMapLink(onMap)
         SectionHeading("Consultas recientes")
         ContentPanel(recent, model::refresh) { items, _ ->
             if (items.isEmpty()) {

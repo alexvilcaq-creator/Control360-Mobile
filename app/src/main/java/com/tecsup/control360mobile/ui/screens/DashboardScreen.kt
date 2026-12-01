@@ -36,7 +36,6 @@ internal fun DashboardScreen(
     attendance: () -> Unit,
     assistant: () -> Unit,
     orderDetail: (Long) -> Unit,
-    workSites: () -> Unit,
     warehouseMap: () -> Unit,
     scanner: () -> Unit,
     payments: () -> Unit,
@@ -47,18 +46,18 @@ internal fun DashboardScreen(
     ScreenColumn(modifier) {
         DashboardHero(role)
         when (role) {
-            Role.ADMIN -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                QuickAccess("Historial de cobros", "Consulta y anula pagos", R.drawable.ic_receipt, Sky, payments, Modifier.weight(1f))
-                QuickAccess("Revisar incidencias", "Reportes de inventario", R.drawable.ic_warning, Amber, incidents, Modifier.weight(1f))
+            Role.ADMIN -> {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    QuickAccess("Historial de cobros", "Consulta y anula pagos", R.drawable.ic_receipt, Sky, payments, Modifier.weight(1f))
+                    QuickAccess("Revisar incidencias", "Reportes de inventario", R.drawable.ic_warning, Amber, incidents, Modifier.weight(1f))
+                }
+                WarehouseMapLink(warehouseMap)
             }
             Role.SELLER -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 QuickAccess("Escanear producto", "Precio y disponibilidad", R.drawable.ic_scan, Sky, scanner, Modifier.weight(1f))
                 QuickAccess(stringResource(R.string.assistant_name), "Consulta tus pedidos", R.drawable.ic_ai, Emerald, assistant, Modifier.weight(1f))
             }
-            Role.WAREHOUSE -> {
-                WarehouseMapLink(warehouseMap)
-                WorkSitesLink(workSites)
-            }
+            Role.WAREHOUSE -> WarehouseMapLink(warehouseMap)
         }
         ContentPanel(content, refresh) { dashboard, cachedAt ->
             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -141,10 +140,8 @@ internal fun DashboardScreen(
                 }
             }
         }
-        when (role) {
-            Role.ADMIN -> WorkSitesLink(workSites)
-            Role.SELLER -> Unit
-            Role.WAREHOUSE -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (role == Role.WAREHOUSE) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 QuickAccess("Escanear producto", "SKU y ubicación interna", R.drawable.ic_scan, Sky, scanner, Modifier.weight(1f))
                 QuickAccess(stringResource(R.string.assistant_name), "Consulta operativa", R.drawable.ic_ai, Emerald, assistant, Modifier.weight(1f))
             }

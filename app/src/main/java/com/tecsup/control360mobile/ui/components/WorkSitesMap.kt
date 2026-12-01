@@ -104,18 +104,3 @@ internal fun WorkSitesMap(
 }
 
 private fun GeoPoint.toLatLng() = LatLng(latitude, longitude)
-
-@Composable
-internal fun WorkSitesLink(onOpen: () -> Unit) {
-    Panel(onClick = onOpen, padding = 12.dp) {
-        Row(
-            Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(11.dp),
-        ) {
-            IconTile(R.drawable.ic_location, size = 42.dp)
-            RowTitle("Mapa de ubicaciones", "Tiendas, sucursales y almacenes", Modifier.weight(1f))
-            Glyph(R.drawable.ic_next)
-        }
-    }
-}

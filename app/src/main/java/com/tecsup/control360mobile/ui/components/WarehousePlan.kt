@@ -21,9 +21,12 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.center
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
@@ -42,8 +45,9 @@ import com.tecsup.control360mobile.domain.WarehouseLocation
 import com.tecsup.control360mobile.ui.theme.*
 import kotlin.math.roundToInt
 
-private val AisleTurquoise = Color(0xFF50DEDC)
+private val AisleTurquoise = Color(0xFF46DEE4)
 private val ShelfOrange = Color(0xFFFFA84C)
+private val FloorBlue = Color(0xFF0E2339)
 private val CameraSaver = listSaver<WarehouseCamera, Float>(
     save = { listOf(it.zoom, it.origin.x, it.origin.y) },
     restore = { WarehouseCamera(it[0], Offset(it[1], it[2])) },
@@ -62,13 +66,14 @@ internal fun WarehousePlan(
     var appliedFocus by rememberSaveable { mutableIntStateOf(-1) }
     Box(modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
         BoxWithConstraints(Modifier.widthIn(max = 545.dp).fillMaxWidth()) {
-            val height = (maxWidth * 1.24f).coerceIn(296.dp, 615.dp)
+            val ratio = (plan.height / plan.width).coerceIn(0.9f, 1.35f)
+            val height = (maxWidth * ratio).coerceIn(296.dp, 615.dp)
             val viewport = Size(maxWidth.value.coerceAtLeast(1f), height.value)
             val density = LocalDensity.current.density
             val camera = storedCamera.clamp(plan, viewport)
             val scale = camera.scale(plan, viewport)
             val visible = camera.visibleBounds(plan, viewport)
-            val rooms = remember(plan) { operations(plan.areaTop, plan.width) }
+            val rooms = remember(plan) { operations(plan) }
 
             fun move(zoom: Float, delta: Offset = Offset.Zero) {
                 storedCamera = storedCamera.clamp(plan, viewport).move(plan, viewport, zoom, delta, viewport.center)
@@ -130,7 +135,7 @@ internal fun WarehousePlan(
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.Center,
                                 ) {
-                                    if (room.icon != null) Glyph(room.icon, modifier = Modifier.size(17.dp), tint = AisleTurquoise)
+                                    if (room.icon != null) Glyph(room.icon, modifier = Modifier.size(room.iconSize.dp), tint = AisleTurquoise)
                                     Text(room.title, color = Snow, fontSize = 14.sp, lineHeight = 16.sp, textAlign = TextAlign.Center)
                                 }
                             }
@@ -139,6 +144,7 @@ internal fun WarehousePlan(
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     MapLegend("Estante", AisleTurquoise)
+                    MapLegend("Pasillo", AisleTurquoise, dashed = true)
                     MapLegend("Seleccionado", ShelfOrange)
                 }
             }
@@ -167,9 +173,14 @@ private fun ShelfTile(location: WarehouseLocation, selected: Boolean, select: ()
     ) {
         Box(contentAlignment = Alignment.Center) {
             Canvas(Modifier.matchParentSize()) {
-                for (slot in 1..3) {
-                    val x = size.width * slot / 4
-                    drawLine(tint.copy(alpha = .28f), Offset(x, 4.dp.toPx()), Offset(x, size.height - 4.dp.toPx()), 1.dp.toPx())
+                val inset = 3.dp.toPx()
+                val slotWidth = (size.width - inset * 2) / 5
+                for (slot in 0..4) {
+                    drawRect(
+                        color = tint.copy(alpha = if (selected) .29f else .16f),
+                        topLeft = Offset(inset + slot * slotWidth, inset),
+                        size = Size(slotWidth - 1.dp.toPx(), size.height - inset * 2),
+                    )
                 }
             }
             Column(
@@ -186,44 +197,104 @@ private fun ShelfTile(location: WarehouseLocation, selected: Boolean, select: ()
 }
 
 @Composable
-private fun MapLegend(label: String, tint: Color) {
+private fun MapLegend(label: String, tint: Color, dashed: Boolean = false) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Box(Modifier.size(9.dp).background(tint, RoundedCornerShape(2.dp)))
+        if (dashed) {
+            Canvas(Modifier.size(14.dp, 9.dp)) {
+                drawLine(tint, Offset(0f, center.y), Offset(size.width, center.y), 1.5.dp.toPx(),
+                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 2.dp.toPx())))
+            }
+        } else {
+            Box(Modifier.size(9.dp).background(tint, RoundedCornerShape(2.dp)))
+        }
         Text(label, style = MaterialTheme.typography.bodySmall, color = Mist)
     }
 }
 
-private data class PlanArea(val title: String, val bounds: Rect, val icon: Int? = null)
+private data class PlanArea(val title: String, val bounds: Rect, val icon: Int? = null, val iconSize: Int = 21)
 
-private fun operations(top: Float, width: Float) = listOf(
-    PlanArea("Recepción", Rect(15f, top, 120f, top + 67f), R.drawable.ic_inbox),
-    PlanArea("Preparación\nde pedidos", Rect(131f, top, width - 131f, top + 67f), R.drawable.ic_work),
-    PlanArea("Despacho", Rect(width - 120f, top, width - 15f, top + 67f), R.drawable.ic_package),
-    PlanArea("Entrada principal", Rect(width / 2 - 70f, top + 77f, width / 2 + 70f, top + 106f)),
-)
+private fun operations(plan: WarehousePlanLayout): List<PlanArea> {
+    val top = plan.areaTop
+    val center = plan.width / 2
+    return listOf(
+        PlanArea("Preparación de pedidos", Rect(96f, top + 3f, 294f, top + 74f), R.drawable.ic_packing_station, iconSize = 28),
+        PlanArea("Despacho", Rect(310f, top + 3f, plan.width - 20f, top + 137f), R.drawable.ic_package, iconSize = 31),
+        PlanArea("Recepción", Rect(20f, top + 87f, 145f, top + 137f), R.drawable.ic_inbox),
+        PlanArea("Entrada principal", Rect(center - 60f, plan.wallBottom + 2f, center + 60f, plan.height - 4f)),
+    )
+}
 
 @Composable
 private fun PlanDrawing(plan: WarehousePlanLayout, rooms: List<PlanArea>, camera: WarehouseCamera, scale: Float, modifier: Modifier) {
     Canvas(modifier) {
         val unit = density
-        val rail = AisleTurquoise.copy(alpha = .43f)
-        val dash = PathEffect.dashPathEffect(floatArrayOf(4 * unit, 4 * unit))
+        val rail = AisleTurquoise.copy(alpha = .70f)
+        val dash = PathEffect.dashPathEffect(floatArrayOf(4 * unit, 3.5f * unit))
+        drawRect(Brush.verticalGradient(listOf(FloorBlue, Navy)))
         withTransform({
             translate(camera.origin.x * unit, camera.origin.y * unit)
             scale(scale, scale, pivot = Offset.Zero)
         }) {
             val centerX = plan.width * unit / 2
-            drawLine(rail, Offset(centerX, 13 * unit), Offset(centerX, plan.height * unit - 12 * unit), unit, pathEffect = dash)
+            val wall = plan.wallBottom * unit
+            val entranceTop = wall - 29 * unit
+            val entranceHalfWidth = 45 * unit
+            drawPath(Path().apply {
+                moveTo(centerX - entranceHalfWidth, entranceTop)
+                lineTo(centerX - entranceHalfWidth, wall)
+                lineTo(7 * unit, wall)
+                lineTo(7 * unit, 7 * unit)
+                lineTo((plan.width - 7) * unit, 7 * unit)
+                lineTo((plan.width - 7) * unit, wall)
+                lineTo(centerX + entranceHalfWidth, wall)
+                lineTo(centerX + entranceHalfWidth, entranceTop)
+                close()
+            }, rail, style = Stroke(2.5f * unit))
+            drawLine(rail, Offset(centerX, 18 * unit), Offset(centerX, plan.areaTop * unit), unit, pathEffect = dash)
             plan.clearances.forEach { y ->
-                drawLine(rail, Offset(16 * unit, y * unit), Offset((plan.width - 16) * unit, y * unit), unit, pathEffect = dash)
+                dashedAisle(25 * unit, (plan.width - 25) * unit, y * unit, rail, dash)
             }
-            val edges = plan.zones.map { it.bounds } + rooms.map { it.bounds }
+            val preparation = rooms.first().bounds
+            val passageX = (preparation.left - 11) * unit
+            val entryPathY = (preparation.bottom + 13) * unit
+            drawLine(rail, Offset(passageX, (plan.areaTop - 12) * unit), Offset(passageX, entryPathY), unit, pathEffect = dash)
+            drawLine(rail, Offset(passageX, entryPathY), Offset(centerX, entryPathY), unit, pathEffect = dash)
+            drawLine(rail, Offset(centerX, entryPathY), Offset(centerX, entranceTop - 4 * unit), unit, pathEffect = dash)
+            drawPath(Path().apply {
+                moveTo(centerX, entranceTop + 7 * unit)
+                lineTo(centerX - 7 * unit, entranceTop + 17 * unit)
+                lineTo(centerX - 3 * unit, entranceTop + 17 * unit)
+                lineTo(centerX - 3 * unit, wall - 3 * unit)
+                lineTo(centerX + 3 * unit, wall - 3 * unit)
+                lineTo(centerX + 3 * unit, entranceTop + 17 * unit)
+                lineTo(centerX + 7 * unit, entranceTop + 17 * unit)
+                close()
+            }, AisleTurquoise)
+
+            val edges = plan.zones.map { it.bounds } + rooms.filter { it.icon != null }.map { it.bounds }
             edges.forEach { bounds ->
                 val edgeSize = Size(bounds.width * unit, bounds.height * unit)
                 val corner = CornerRadius(11 * unit)
                 drawRoundRect(Petrol, bounds.topLeft * unit, edgeSize, corner)
-                drawRoundRect(rail, bounds.topLeft * unit, edgeSize, corner, style = Stroke(1.3f * unit))
+                drawRoundRect(AisleTurquoise, bounds.topLeft * unit, edgeSize, corner, style = Stroke(1.35f * unit))
+            }
+            plan.zones.forEach { zone ->
+                zone.shelves.chunked(2).zipWithNext { row, next ->
+                    val y = (row.first().bounds.bottom + next.first().bounds.top) * unit / 2
+                    dashedAisle((zone.bounds.left + 12) * unit, (zone.bounds.right - 12) * unit, y, rail, dash)
+                }
             }
         }
     }
+}
+
+private fun DrawScope.dashedAisle(from: Float, to: Float, y: Float, color: Color, dash: PathEffect) {
+    val arrow = 4 * density
+    drawLine(color, Offset(from, y), Offset(to - arrow, y), density, pathEffect = dash)
+    drawPath(Path().apply {
+        moveTo(to, y)
+        lineTo(to - arrow, y - arrow * .7f)
+        lineTo(to - arrow, y + arrow * .7f)
+        close()
+    }, color)
 }

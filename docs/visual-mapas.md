@@ -14,7 +14,7 @@ Coil carga la URL HTTPS que entregue la API y ajusta la decodificación al tama�
 
 ## Usar el mapa de ubicaciones
 
-1. Abre **Mapa de ubicaciones** desde **Inicio** o **Perfil**. También puedes entrar desde **Inventario → Ubicaciones**.
+1. Abre **Perfil → Mapa del almacén** y toca **Sedes**. Almacén y Administración también pueden abrir el mapa desde **Inicio** o **Inventario**.
 2. Pulsa **Agregar ubicación**, elige **Tienda**, **Almacén** o **Sucursal**, y guarda una dirección comercial o un par de coordenadas.
 3. Si escribiste una dirección, puedes pulsar **Buscar coordenadas** y seleccionar la coincidencia correcta cuando el dispositivo tenga un servicio de geocodificación disponible. También puedes escribir latitud y longitud manualmente.
 4. Selecciona una ficha o un marcador para ver el nombre y la dirección. **Cómo llegar** abre esa ubicación en Google Maps.
@@ -53,11 +53,11 @@ Una clave ficticia de prueba permitió comprobar la generación del manifiesto y
 
 La pantalla de inicio muestra el logo sobre azul marino con una animación breve de opacidad y escala. Al terminar, abre el formulario de acceso o recupera la sesión y abre el panel. Puedes volver desde **Acceso** para ver la bienvenida de la app.
 
-El inicio dibuja el símbolo vectorial de la marca y el texto de `app_name`. Compartir el recurso de texto mantiene el nombre **Vendia** en el inicio, la cabecera y el acceso directo de Android. [Símbolo del proyecto web](https://github.com/alexvilcaq-creator/Control360/blob/0543e14b92587d50c8eee277ddb06719310d0d17/frontend/public/brand/isotipo-dark.svg)
+Vendia muestra la brújula azul con la caja naranja de la referencia, recreada como un vector para el inicio, la cabecera, el widget y el icono de Android. El texto de la marca procede de `app_name`.
 
 ## Probar el mapa del almacén
 
-1. Entra como **Almacén** o **Administración** y abre **Inventario → Mapa del almacén**.
+1. Abre **Perfil → Mapa del almacén**. **Mapa** abre el plano y el buscador en la pestaña **Almacén**. En Ventas, el buscador consulta los productos activos.
 2. Toca un estante y consulta los productos que le corresponden. Usa dos dedos para acercar o alejar el plano y arrástralo para recorrerlo. También hay controles de zoom y de restablecimiento.
 3. En la demostración busca `BEB-002` y toca **Agua mineral · 625 ml**. Se resalta el estante **B2 · E1** y se muestra su contenido. En una sesión real busca un SKU de tu catálogo.
 4. Para ir al plano desde un producto con ubicación, abre su ficha y toca **Ver estante en el mapa**.
