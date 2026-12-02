@@ -9,7 +9,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -115,16 +114,11 @@ internal fun Control360App(graph: AppGraph, openInbox: Boolean, consumeInbox: ()
     val access by model.access.collectAsStateWithLifecycle()
     val settings by model.settings.collectAsStateWithLifecycle()
     val form by model.form.collectAsStateWithLifecycle()
-    var introFinished by rememberSaveable { mutableStateOf(false) }
 
-    val state = access
-    when {
-        !introFinished || state == Access.Checking -> SplashScreen(
-            animateIntro = !introFinished, checking = state == Access.Checking,
-            onIntroFinished = { introFinished = true },
-        )
-        state is Access.SignedOut -> PublicNavigation(state, settings, form, model)
-        state is Access.Active -> key(state.session) {
+    when (val state = access) {
+        Access.Checking -> SplashScreen()
+        is Access.SignedOut -> PublicNavigation(state, settings, form, model)
+        is Access.Active -> key(state.session) {
             OperationsNavigation(graph, state.session, settings, model::logout, openInbox, consumeInbox)
         }
     }
@@ -138,47 +132,37 @@ private fun PublicNavigation(access: Access.SignedOut, settings: Settings, form:
         model.clearError()
         nav.popBackStack()
     }
+
+    @Composable
+    fun AccessForm() {
+        LoginScreen(
+            settings, form, model::login,
+            { model.clearError(); nav.navigate(Route.SERVER) { launchSingleTop = true } },
+            model::demo,
+            notice = access.message,
+            retrySession = { model.restore() }.takeIf { access.retry },
+        )
+    }
+
     Scaffold(
         containerColor = Navy,
         topBar = {
-            val route = current?.destination?.route
-            if (route == Route.LOGIN || route == Route.SERVER) {
-                Header(if (route == Route.LOGIN) "Acceso" else "Configuración", onBack = goBack)
+            if (current?.destination?.route == Route.SERVER) {
+                Header("Configuración", onBack = goBack)
             }
         },
     ) { padding ->
         NavHost(
-            nav, Route.WELCOME, Modifier.padding(padding).imePadding(),
+            nav, Route.LOGIN, Modifier.padding(padding).imePadding(),
             enterTransition = { fadeIn(tween(220)) + slideInVertically(tween(220)) { it / 26 } },
             exitTransition = { fadeOut(tween(150)) },
         ) {
-            composable(Route.WELCOME) {
-                WelcomeScreen(
-                    settings,
-                    { model.clearError(); nav.navigate(Route.LOGIN) },
-                    { model.clearError(); nav.navigate(Route.SERVER) },
-                    model::demo,
-                    form, form.error ?: access.message,
-                    { model.restore() }.takeIf { access.retry },
-                )
-            }
-            composable(Route.LOGIN) {
-                LoginScreen(
-                    settings, form, model::login,
-                    { model.clearError(); nav.navigate(Route.SERVER) },
-                    model::demo,
-                    notice = access.message,
-                    retrySession = { model.restore() }.takeIf { access.retry },
-                )
-            }
+            composable(Route.LOGIN) { AccessForm() }
+            // The previous start destination may still exist in a saved back stack.
+            composable(Route.WELCOME) { AccessForm() }
             composable(Route.SERVER) {
                 ServerScreen(settings, form, { url, ai ->
-                    model.configure(url, ai) {
-                        nav.navigate(Route.LOGIN) {
-                            popUpTo(Route.WELCOME)
-                            launchSingleTop = true
-                        }
-                    }
+                    model.configure(url, ai) { nav.popBackStack() }
                 })
             }
         }

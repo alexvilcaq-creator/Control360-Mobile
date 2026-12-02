@@ -43,6 +43,20 @@ class DemoNavigationTest {
     }
 
     @Test
+    fun loginOpensDirectlyAndReturnsFromServerSettings() {
+        waitFor("Usuario o correo")
+        compose.onNodeWithText("Iniciar sesión").assertIsDisplayed()
+        compose.onNodeWithText("Contraseña").performScrollTo().assertIsDisplayed()
+        clickInColumn("Configurar servidor")
+        waitFor("Dirección del servidor")
+        compose.activityRule.scenario.recreate()
+        waitFor("Dirección del servidor")
+        back()
+        waitFor("Usuario o correo")
+        compose.onNodeWithText("Contraseña").assertExists()
+    }
+
+    @Test
     fun warehousePreparesAssignedOrdersAndReportsAnIncident() {
         enterDemo("Almacén")
         waitFor("Panel de almacén")
@@ -186,15 +200,7 @@ class DemoNavigationTest {
 
     @Test
     fun sellerSendsAnOrderInThePracticeWorkspace() {
-        waitFor("Sigue cada pedido")
-        compose.onNodeWithText("Pedidos").assertIsSelected()
-        click("Inventario")
-        waitFor("Consulta existencias")
-        compose.onNodeWithText("Inventario").assertIsSelected()
-        click("Mapa")
-        waitFor("Ubica tus productos")
-        compose.onNodeWithText("Mapa").assertIsSelected()
-        clickInColumn("Probar como vendedor")
+        enterDemo("Ventas")
         waitFor("Panel de ventas")
         compose.onNodeWithText("Añadir pedido").assertIsDisplayed()
         click("Ventas")
@@ -225,8 +231,7 @@ class DemoNavigationTest {
     }
 
     private fun enterDemo(role: String) {
-        waitFor("Explorar demostración")
-        clickInColumn("Explorar demostración")
+        clickInColumn("Probar con datos de ejemplo")
         clickInColumn(if (role == "Ventas") "Vendedor" else role)
     }
 

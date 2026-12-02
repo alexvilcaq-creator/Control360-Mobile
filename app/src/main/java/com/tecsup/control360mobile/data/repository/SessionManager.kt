@@ -52,25 +52,33 @@ internal class SessionManager(
             return@withLock null
         }
         _access.value = Access.Checking
-        val settings = preferences.settings.first()
-        if (settings.server.isBlank()) {
-            _access.value = Access.SignedOut()
-            return@withLock null
-        }
 
         try {
+            val settings = preferences.settings.first()
+            if (settings.server.isBlank()) {
+                _access.value = Access.SignedOut()
+                return@withLock null
+            }
             val remote = clientFor(settings.server)
             if (!remote.hasSession()) {
                 clearPrivateData()
                 _access.value = Access.SignedOut()
                 return@withLock null
             }
-            Session(remote.me(), settings.server).also { _access.value = Access.Active(it) }
+            val account = withTimeoutOrNull(12_000L) { remote.me() } ?: throw OperationError(
+                "El servidor tardó en responder. Puedes recuperar la sesión o iniciar sesión de nuevo.", 408,
+            )
+            Session(account, settings.server).also { _access.value = Access.Active(it) }
         } catch (error: OperationError) {
-            val transient = error is NetworkError || (error.status ?: 0) >= 500 || error.status == 429
+            val status = error.status ?: 0
+            val transient = error is NetworkError || status == 408 || status == 429 || status >= 500
             if (!transient) clearPrivateData()
             _access.value = Access.SignedOut(error.message, retry = transient)
             null
+        } finally {
+            if (_access.value == Access.Checking) {
+                _access.value = Access.SignedOut("No se pudo recuperar la sesión. Vuelve a intentarlo.", retry = true)
+            }
         }
     }
 

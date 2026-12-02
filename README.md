@@ -8,7 +8,7 @@ Aplicación Android para supervisar pedidos, ubicar productos, consultar existen
 2. Instala **Android SDK Platform 37.0** y **Android SDK Build-Tools 36.0.0** en SDK Manager.
 3. Selecciona **JDK 25** como Gradle JDK y sincroniza. El proyecto usa el wrapper de **Gradle 9.5.0**.
 4. Selecciona la configuración **app**. Ejecuta en Android **API 26 o superior**. Si usas un teléfono, activa la depuración USB y autoriza tu equipo.
-5. En el inicio, pulsa **Conectar servidor** y valida la dirección HTTPS de Control360. Inicia sesión con tu cuenta. Para practicar, elige **Explorar demostración** y selecciona Ventas, Almacén o Administración.
+5. En **Iniciar sesión**, escribe tu usuario o correo y contraseña. Si es la primera vez, pulsa **Configurar servidor** y valida la dirección HTTPS de Control360. Para practicar, elige **Probar con datos de ejemplo** y selecciona un perfil.
 
 El modo demostración funciona sin servidor. Puedes crear un pedido ficticio en Ventas y prepararlo al cambiar a Almacén. Los datos de ejemplo se mantienen en memoria mientras el proceso sigue activo. Usa una sesión de Django para gestionar cuentas reales. Usa el [código de ejemplo](docs/evidencias/codigo-demo.png) para probar el lector desde otro dispositivo o escribe el SKU `ABA-001`.
 
@@ -16,7 +16,7 @@ El modo demostración funciona sin servidor. Puedes crear un pedido ficticio en 
 
 | Módulo | Comportamiento |
 | --- | --- |
-| Acceso | Bienvenida animada, autenticación con Django, restauración y cierre de sesión, servidor configurable. |
+| Acceso | Pantalla inicial con usuario o correo y contraseña, autenticación con Django, restauración y cierre de sesión, servidor configurable. |
 | Inicio | Métricas de pedidos e inventario, tendencia de siete días, actividad y accesos con filtros. |
 | Pedidos | Búsqueda por código, cliente o SKU, filtros, ficha, productos, historial y transiciones autorizadas por el servidor. |
 | Inventario | Fotos con Coil, alertas por stock bajo, ficha con zona, pasillo y estante, escáner y ajuste de existencias para administración. |
@@ -78,4 +78,4 @@ git log --oneline --decorate
 git push -u origin HEAD:refs/heads/feature/control360-mobile
 ```
 
-Los iconos de interfaz se basan en [Material Design Icons](https://github.com/google/material-design-icons) bajo la [licencia Apache 2.0](docs/licenses/Material-Design-Icons.txt). El logotipo y la ilustración de bienvenida se incorporaron para este proyecto.
+Los iconos de interfaz se basan en [Material Design Icons](https://github.com/google/material-design-icons) bajo la [licencia Apache 2.0](docs/licenses/Material-Design-Icons.txt). El logotipo de Vendia y las ilustraciones de los módulos se incorporaron para este proyecto.

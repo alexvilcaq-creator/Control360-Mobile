@@ -8,6 +8,7 @@
 | `DjangoStagingTest` | Retrofit contra una copia local de Django sobre HTTPS con datos de prueba. Ejercita autenticación, consulta de panel, pedidos y acciones, catálogo, asistencia, avisos y rutas opcionales. |
 | `test_mobile_extensions.py` | Permisos y datos visibles, estado sin Gemini, serialización de la petición al proveedor y vinculación FCM. Usa respuestas controladas del proveedor en las pruebas. |
 | `DemoNavigationTest` | Pruebas instrumentadas de los tres perfiles, pedidos asignados, reporte de incidencia, registro de cobro y permisos de administración. |
+| `SessionRestoreTest` | Recuperación del acceso cuando un servidor deja la conexión pendiente. Comprueba que la sesión guardada se pueda reintentar. |
 | `RoomCacheTest` | Prueba instrumentada de separación por cuenta, actualización de consultas y limpieza de Room. |
 
 El test de integración de Retrofit solo se habilita para un Django desechable en HTTPS en loopback. Prepara el esquema del repositorio web y carga cuentas y pedidos de demostración. Registra las dos extensiones y deja sin configurar la clave de Gemini para comprobar el estado pendiente. Los datos desechables se modifican durante la prueba. Restablece la base de demostración antes de repetir el escenario completo.
@@ -37,8 +38,9 @@ Ejecuta `python manage.py test test_mobile_extensions` desde el backend desechab
 
 | Pasos | Resultado esperado |
 | --- | --- |
-| Abre **Explorar demostración** y elige **Almacén**. | Se abre su panel con la cola de preparación y el plano. |
-| Pulsa **Probar como vendedor**. Abre **Ventas → Añadir pedido**, elige o registra un cliente de ejemplo y agrega un producto por SKU. | El botón de Ventas sigue visible al desplazar la lista. Al enviar el pedido aparece su código. Puedes abrir la ficha y encontrar el pedido en **Preparación** al cambiar a Almacén. |
+| Pulsa **Run** con la sesión cerrada. | Vendia abre **Iniciar sesión** con los campos **Usuario o correo** y **Contraseña**. |
+| Abre **Probar con datos de ejemplo** y elige **Almacén**. | Se abre su panel con la cola de preparación y el plano. |
+| Elige **Vendedor** en la demo. Abre **Ventas → Añadir pedido**, elige o registra un cliente de ejemplo y agrega un producto por SKU. | El botón de Ventas sigue visible al desplazar la lista. Al enviar el pedido aparece su código. Puedes abrir la ficha y encontrar el pedido en **Preparación** al cambiar a Almacén. |
 | Entra en **Preparación → Mis asignados**. Reporta una incidencia desde la ficha de un producto. | Aparecen los pedidos asignados a tu cuenta y el reporte se muestra en **Mis incidencias**. |
 | Elige Ventas en **Probar con datos de ejemplo**. Abre `PED-1080` y registra un cobro de ejemplo. | Puedes confirmar la entrega y consultar el pago en **Cobros**. |
 | Cambia a Administración y abre **Historial de cobros** o **Revisar incidencias**. | Puedes anular un cobro con motivo o revisar el reporte de Almacén. |

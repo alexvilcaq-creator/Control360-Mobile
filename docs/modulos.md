@@ -39,7 +39,7 @@ Para cambiar de perfil en la demo, cierra sesión y elige un rol en **Iniciar se
 
 | API | Lugar para mostrar en el celular |
 | --- | --- |
-| `AnimatedVisibility` | Entrada de la bienvenida y despliegue del historial de un pedido. |
+| `AnimatedVisibility` | Selección del perfil de demostración y despliegue del historial de un pedido. |
 | `animateColorAsState` | Cambio de color en la etiqueta de estado después de una acción confirmada. |
 | `animateDpAsState` | Cambio de radio en el icono de un pedido en preparación. |
 | `AnimatedContent` | Transición entre carga, contenido y error al consultar datos. |
