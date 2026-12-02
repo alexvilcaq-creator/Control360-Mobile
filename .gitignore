@@ -17,3 +17,6 @@ local.properties
 /app/google-services.json
 /.kotlin/
 __pycache__/
+/firebase/node_modules/
+/.firebase/
+/*-debug.log

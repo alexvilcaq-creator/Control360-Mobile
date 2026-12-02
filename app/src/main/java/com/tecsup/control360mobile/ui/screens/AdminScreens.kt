@@ -81,6 +81,29 @@ private fun ProductForm(data: ProductEditorData, busy: Boolean, allowSave: Boole
 }
 
 @Composable
+internal fun FirebaseStaffScreen(model: FirebaseStaffViewModel, modifier: Modifier = Modifier) {
+    val state by model.detail.collectAsStateWithLifecycle()
+    val profiles = (state.content as? Content.Ready)?.data
+
+    ScreenList(modifier) {
+        item {
+            PageTitle("Gestionar cuentas", "Cuentas de Ventas y Almacén")
+            InfoLine("Crear, editar o desactivar cuentas requiere habilitar Cloud Functions.")
+        }
+        when {
+            profiles == null -> item { ContentPanel(state.content, model::refresh) { _, _ -> } }
+            profiles.isEmpty() -> item { Text("Aún no hay cuentas de personal registradas.", color = Mist) }
+            else -> items(profiles, key = { it.uid }) { profile ->
+                Panel {
+                    RowTitle(profile.name, "${profile.email} · ${profile.role.label}")
+                    Tag(if (profile.active) "Activa" else "Inactiva", if (profile.active) Emerald else Mist)
+                }
+            }
+        }
+    }
+}
+
+@Composable
 internal fun StaffScreen(model: StaffViewModel, attendance: () -> Unit) {
     val state by model.detail.collectAsStateWithLifecycle()
     var profileEditor by rememberSaveable { mutableStateOf<Long?>(null) }

@@ -29,6 +29,7 @@ internal sealed interface Access {
     data object Checking : Access
     data class SignedOut(val message: String? = null, val retry: Boolean = false) : Access
     data class Active(val session: Session) : Access
+    data class FirebaseActive(val profile: FirebaseProfile) : Access
 }
 
 internal class SessionManager(
@@ -36,6 +37,7 @@ internal class SessionManager(
     private val cache: OperationsCache,
     private val cookies: EncryptedCookies,
     private val gson: Gson,
+    private val firebase: () -> FirebaseAccounts? = { null },
 ) {
     private val auth = Mutex()
     private val storage = Mutex()
@@ -52,8 +54,14 @@ internal class SessionManager(
             return@withLock null
         }
         _access.value = Access.Checking
+        val accounts = firebase()
+        val firebaseUid = accounts?.uid
 
         try {
+            if (accounts != null && firebaseUid != null) {
+                _access.value = Access.FirebaseActive(accounts.verify(firebaseUid))
+                return@withLock null
+            }
             val settings = preferences.settings.first()
             if (settings.server.isBlank()) {
                 _access.value = Access.SignedOut()
@@ -72,7 +80,9 @@ internal class SessionManager(
         } catch (error: OperationError) {
             val status = error.status ?: 0
             val transient = error is NetworkError || status == 408 || status == 429 || status >= 500
-            if (!transient) clearPrivateData()
+            if (!transient) {
+                if (firebaseUid != null) accounts.signOut() else clearPrivateData()
+            }
             _access.value = Access.SignedOut(error.message, retry = transient)
             null
         } finally {
@@ -89,6 +99,7 @@ internal class SessionManager(
         }
         val server = preferences.settings.first().server
         if (server.isBlank()) throw OperationError("Configura primero la dirección del servidor.")
+        firebase()?.signOut()
         clearPrivateData()
         val remote = clientFor(server)
         val account = try {
@@ -105,8 +116,31 @@ internal class SessionManager(
         _access.value = Access.Active(Session(account, server))
     }
 
+    suspend fun loginFirebase(email: String, password: String) = auth.withLock {
+        requireSignedOut()
+        val accounts = firebase() ?: throw OperationError("Configura Firebase en Android para continuar.")
+        clearPrivateData()
+        try {
+            _access.value = Access.FirebaseActive(accounts.login(email, password))
+        } finally {
+            if (_access.value !is Access.FirebaseActive) accounts.signOut()
+        }
+    }
+
+    suspend fun watchFirebase(profile: FirebaseProfile) {
+        val accounts = firebase() ?: return
+        accounts.revocations(profile).first()
+        auth.withLock {
+            if ((_access.value as? Access.FirebaseActive)?.profile == profile) {
+                accounts.signOut()
+                _access.value = Access.SignedOut("El acceso de tu cuenta cambió. Vuelve a iniciar sesión.")
+            }
+        }
+    }
+
     suspend fun demo(role: Role) = auth.withLock {
         requireSignedOut()
+        firebase()?.signOut()
         clearPrivateData()
         _access.value = Access.Active(Session(DemoStore.account(role)))
     }
@@ -140,6 +174,11 @@ internal class SessionManager(
     }
 
     suspend fun signOut() = auth.withLock {
+        if (_access.value is Access.FirebaseActive) {
+            firebase()?.signOut()
+            _access.value = Access.SignedOut()
+            return@withLock
+        }
         val remote = client
         _access.value = Access.Checking
         val confirmed = withTimeoutOrNull(5_000) {
@@ -173,7 +212,9 @@ internal class SessionManager(
     }
 
     private fun requireSignedOut() {
-        if (current != null) throw OperationError("Cierra la sesión antes de cambiar de cuenta.")
+        if (current != null || access.value is Access.FirebaseActive) {
+            throw OperationError("Cierra la sesión antes de cambiar de cuenta.")
+        }
     }
 
     private suspend fun clientFor(server: String): DjangoClient = withContext(Dispatchers.IO) {

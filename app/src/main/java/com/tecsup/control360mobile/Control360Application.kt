@@ -4,6 +4,7 @@ import android.app.Application
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import androidx.glance.appwidget.updateAll
+import com.google.firebase.FirebaseApp
 import com.google.gson.Gson
 import com.tecsup.control360mobile.data.local.EncryptedCookies
 import com.tecsup.control360mobile.data.local.OperationsCache
@@ -13,6 +14,7 @@ import com.tecsup.control360mobile.data.local.WidgetSnapshot
 import com.tecsup.control360mobile.data.repository.Access
 import com.tecsup.control360mobile.data.repository.DemoOperations
 import com.tecsup.control360mobile.data.repository.DemoStore
+import com.tecsup.control360mobile.data.repository.FirebaseAccounts
 import com.tecsup.control360mobile.data.repository.RemoteOperations
 import com.tecsup.control360mobile.data.repository.SessionManager
 import com.tecsup.control360mobile.data.repository.attempt
@@ -41,7 +43,10 @@ internal class AppGraph(private val application: Application) {
     private val gson = Gson()
     private val cache = OperationsCache(OperationsDatabase.create(application))
     val preferences = Preferences(application)
-    val sessions = SessionManager(preferences, cache, EncryptedCookies(application), gson)
+    val firebaseAccounts by lazy {
+        FirebaseApp.getApps(application).firstOrNull { it.name == FirebaseApp.DEFAULT_APP_NAME }?.let(::FirebaseAccounts)
+    }
+    val sessions = SessionManager(preferences, cache, EncryptedCookies(application), gson) { firebaseAccounts }
     private val demo by lazy { DemoStore() }
     val deviceNotifications by lazy { DeviceNotifications(application) }
     val work by lazy { OperationalWork(application) }
@@ -56,6 +61,11 @@ internal class AppGraph(private val application: Application) {
                     Access.Checking -> Unit
                     is Access.Active -> {
                         if (!access.session.isDemo) work.startSync()
+                        refreshWidgets()
+                    }
+                    is Access.FirebaseActive -> {
+                        work.stopSync()
+                        deviceNotifications.clear()
                         refreshWidgets()
                     }
                     is Access.SignedOut -> if (!access.retry) {

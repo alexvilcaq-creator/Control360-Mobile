@@ -3,6 +3,8 @@ package com.tecsup.control360mobile.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.tecsup.control360mobile.data.repository.attempt
+import com.tecsup.control360mobile.data.repository.FirebaseAccounts
+import com.tecsup.control360mobile.data.repository.FirebaseProfile
 import com.tecsup.control360mobile.domain.*
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -50,6 +52,9 @@ internal class StaffViewModel(private val repository: Control360Repository) :
         directory.copy(accounts = (directory.accounts.filterNot { it.id == account.id } + account).sortedBy { it.name })
     }
 }
+
+internal class FirebaseStaffViewModel(accounts: FirebaseAccounts, admin: FirebaseProfile) :
+    DetailViewModel<List<FirebaseProfile>>({ Read(accounts.directory(admin)) })
 
 internal class ReportsViewModel(private val repository: Control360Repository) : ViewModel() {
     private val _report = MutableStateFlow<Content<Report>>(Content.Loading)

@@ -8,15 +8,16 @@ Aplicación Android para supervisar pedidos, ubicar productos, consultar existen
 2. Instala **Android SDK Platform 37.0** y **Android SDK Build-Tools 36.0.0** en SDK Manager.
 3. Selecciona **JDK 25** como Gradle JDK y sincroniza. El proyecto usa el wrapper de **Gradle 9.5.0**.
 4. Selecciona la configuración **app**. Ejecuta en Android **API 26 o superior**. Si usas un teléfono, activa la depuración USB y autoriza tu equipo.
-5. En **Iniciar sesión**, escribe tu usuario o correo y contraseña. Si es la primera vez, pulsa **Configurar servidor** y valida la dirección HTTPS de Control360. Para practicar, elige **Probar con datos de ejemplo** y selecciona un perfil.
+5. En **Iniciar sesión**, escribe el correo y la contraseña de tu cuenta Firebase. Durante la migración, elige **Usar servidor Django** y **Configurar servidor** para abrir los módulos de la tienda con tu cuenta anterior. Para practicar, elige **Probar con datos de ejemplo** y selecciona un perfil.
 
-El modo demostración funciona sin servidor. Puedes crear un pedido ficticio en Ventas y prepararlo al cambiar a Almacén. Los datos de ejemplo se mantienen en memoria mientras el proceso sigue activo. Usa una sesión de Django para gestionar cuentas reales. Usa el [código de ejemplo](docs/evidencias/codigo-demo.png) para probar el lector desde otro dispositivo o escribe el SKU `ABA-001`.
+Configura Authentication y Firestore siguiendo la [guía de migración a Firebase](docs/firebase.md). El modo demostración funciona sin servidor. Puedes crear un pedido ficticio en Ventas y prepararlo al cambiar a Almacén. Los datos de ejemplo se mantienen en memoria mientras el proceso sigue activo. Usa el [código de ejemplo](docs/evidencias/codigo-demo.png) para probar el lector desde otro dispositivo o escribe el SKU `ABA-001`.
 
 ## Funciones
 
 | Módulo | Comportamiento |
 | --- | --- |
-| Acceso | Pantalla inicial con usuario o correo y contraseña, autenticación con Django, restauración y cierre de sesión, servidor configurable. |
+| Acceso | Correo y contraseña con Firebase Authentication y verificación del perfil en Firestore. Acceso a Django y modo demostración disponibles durante la migración. |
+| Cuentas Firebase | Directorio de Ventas y Almacén para administradores. Las operaciones de escritura quedan pendientes de Cloud Functions. |
 | Inicio | Métricas de pedidos e inventario, tendencia de siete días, actividad y accesos con filtros. |
 | Pedidos | Búsqueda por código, cliente o SKU, filtros, ficha, productos, historial y transiciones autorizadas por el servidor. |
 | Inventario | Fotos con Coil, alertas por stock bajo, ficha con zona, pasillo y estante, escáner y ajuste de existencias para administración. |
@@ -38,7 +39,7 @@ viewmodel/              Estados de presentación y eventos
 domain/                 Contratos, modelos y roles
 data/remote/            API, DTO, mapeos, cookies y CSRF
 data/local/             Room, DataStore y Android Keystore
-data/repository/        Sesión y fuentes Django/demostración
+data/repository/        Sesión y fuentes Firebase, Django y demostración
 notifications/          Canales, trabajos diferidos y Firebase
 widget/                 Widget Glance
 integration/django/     Extensiones opcionales de Gemini y Firebase
@@ -49,6 +50,7 @@ El repositorio entrega al ViewModel el resultado de cada lectura o acción. El s
 ## Servicios externos
 
 - **Control360**. Usa el servidor Django del [proyecto web](https://github.com/alexvilcaq-creator/Control360). El [contrato e instrucciones de HTTPS](docs/integracion.md#servidor-control360) explican los endpoints y la conexión desde un teléfono.
+- **Firebase Authentication y Firestore**. Gestionan el acceso por correo y los perfiles del personal. [Configuración y cuenta administradora inicial](docs/firebase.md)
 - **Gemini**. Instala la extensión Django y configura la clave en el servidor. [Extensión Django](integration/django/control360_assistant.py) · [Guía de Gemini](docs/integracion.md#vendia-ia-con-gemini)
 - **Firebase Cloud Messaging**. La app sincroniza avisos de Django con WorkManager. Para avisos push opcionales, usa [la guía de Firebase](docs/integracion.md#firebase-cloud-messaging-opcional).
 - **Google Maps**. Registra una ubicación comercial en la app. La clave Android para el mapa integrado se configura localmente. [Diseño, fotos y guía de Maps](docs/visual-mapas.md)

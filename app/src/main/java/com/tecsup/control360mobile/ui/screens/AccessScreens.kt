@@ -47,6 +47,8 @@ internal fun LoginScreen(
     notice: String?,
     retrySession: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    firebase: Boolean = false,
+    switchBackend: (() -> Unit)? = null,
 ) {
     var username by rememberSaveable { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
@@ -55,7 +57,7 @@ internal fun LoginScreen(
     var demoOptions by remember { mutableStateOf(false) }
     val submit = {
         validation = true
-        if (username.isNotBlank() && password.isNotEmpty() && settings.server.isNotBlank()) {
+        if (username.isNotBlank() && password.isNotEmpty() && (firebase || settings.server.isNotBlank())) {
             onLogin(username, password)
             revealed = false
         }
@@ -63,12 +65,14 @@ internal fun LoginScreen(
 
     ScreenColumn(modifier) {
         VendiaLogo()
-        PageTitle("Iniciar sesión", "Usa tu cuenta de Control360.")
+        PageTitle("Iniciar sesión", if (firebase) "Usa el correo de tu cuenta de Vendia." else "Usa tu cuenta de Control360.")
         if (notice != null && form.error == null) InfoLine(notice, tint = Amber)
         if (retrySession != null) {
             OutlinedButton(retrySession, enabled = !form.busy, modifier = Modifier.fillMaxWidth()) { Text("Recuperar sesión") }
         }
-        if (settings.server.isBlank()) {
+        if (firebase) {
+            switchBackend?.let { TextButton(it, enabled = !form.busy) { Text("Usar servidor Django") } }
+        } else if (settings.server.isBlank()) {
             Panel(padding = 12.dp) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconTile(R.drawable.ic_cloud, Sky, 36.dp)
@@ -86,9 +90,12 @@ internal fun LoginScreen(
             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 OutlinedTextField(
                     username, { username = it.take(254); validation = false },
-                    label = { Text("Usuario o correo") }, singleLine = true,
+                    label = { Text(if (firebase) "Correo electrónico" else "Usuario o correo") }, singleLine = true,
                     leadingIcon = { Glyph(R.drawable.ic_person) },
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = if (firebase) KeyboardType.Email else KeyboardType.Text,
+                        imeAction = ImeAction.Next,
+                    ),
                     modifier = Modifier.fillMaxWidth(),
                     isError = validation && username.isBlank(), enabled = !form.busy,
                 )
@@ -116,10 +123,11 @@ internal fun LoginScreen(
                 if (form.error != null) InfoLine(form.error, R.drawable.ic_warning, Coral)
                 PrimaryButton(
                     stringResource(R.string.sign_in_action, stringResource(R.string.app_name)), submit, Modifier.fillMaxWidth(),
-                    enabled = settings.server.isNotBlank(), busy = form.busy, icon = R.drawable.ic_next,
+                    enabled = firebase || settings.server.isNotBlank(), busy = form.busy, icon = R.drawable.ic_next,
                 )
             }
         }
+        if (!firebase) switchBackend?.let { TextButton(it, enabled = !form.busy) { Text("Usar Firebase") } }
         OutlinedButton(
             { demoOptions = !demoOptions }, enabled = !form.busy, modifier = Modifier.fillMaxWidth(),
         ) { Text("Probar con datos de ejemplo") }

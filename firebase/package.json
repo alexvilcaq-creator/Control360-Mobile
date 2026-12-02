@@ -1,0 +1,11 @@
+{
+  "name": "vendia-firebase",
+  "private": true,
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "test": "node --test test-rules.mjs"
+  },
+  "dependencies": {
+    "firebase-admin": "13.10.0"
+  }
+}

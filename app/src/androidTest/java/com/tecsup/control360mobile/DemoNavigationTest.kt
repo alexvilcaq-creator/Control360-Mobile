@@ -44,6 +44,11 @@ class DemoNavigationTest {
 
     @Test
     fun loginOpensDirectlyAndReturnsFromServerSettings() {
+        val app = ApplicationProvider.getApplicationContext<Control360Application>()
+        if (app.graph.firebaseAccounts != null) {
+            waitFor("Correo electrónico")
+            clickInColumn("Usar servidor Django")
+        }
         waitFor("Usuario o correo")
         compose.onNodeWithText("Iniciar sesión").assertIsDisplayed()
         compose.onNodeWithText("Contraseña").performScrollTo().assertIsDisplayed()

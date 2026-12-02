@@ -18,6 +18,7 @@ internal data class FormStatus(val busy: Boolean = false, val error: String? = n
 
 internal class AppViewModel(private val graph: AppGraph) : ViewModel() {
     val access = graph.sessions.access
+    val firebaseAvailable get() = graph.firebaseAccounts != null
     val settings = graph.preferences.settings.stateIn(viewModelScope, SharingStarted.Eagerly, Settings())
 
     private val _form = MutableStateFlow(FormStatus())
@@ -32,6 +33,7 @@ internal class AppViewModel(private val graph: AppGraph) : ViewModel() {
     }
 
     fun login(user: String, password: String) = submit { graph.sessions.login(user, password) }
+    fun loginFirebase(email: String, password: String) = submit { graph.sessions.loginFirebase(email, password) }
 
     fun demo(role: Role) = submit { graph.sessions.demo(role) }
 

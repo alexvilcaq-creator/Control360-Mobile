@@ -1,6 +1,7 @@
 package com.tecsup.control360mobile.navigation
 
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -9,6 +10,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -17,6 +19,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.createSavedStateHandle
@@ -34,6 +38,7 @@ import com.tecsup.control360mobile.R
 import com.tecsup.control360mobile.data.local.Settings
 import com.tecsup.control360mobile.data.local.WorkSiteGeocoder
 import com.tecsup.control360mobile.data.repository.Access
+import com.tecsup.control360mobile.data.repository.FirebaseProfile
 import com.tecsup.control360mobile.domain.Control360Repository
 import com.tecsup.control360mobile.domain.OrderStatus
 import com.tecsup.control360mobile.domain.RecentKind
@@ -121,6 +126,9 @@ internal fun Control360App(graph: AppGraph, openInbox: Boolean, consumeInbox: ()
         is Access.Active -> key(state.session) {
             OperationsNavigation(graph, state.session, settings, model::logout, openInbox, consumeInbox)
         }
+        is Access.FirebaseActive -> key(state.profile) {
+            FirebaseNavigation(graph, state.profile, form, model::logout)
+        }
     }
 }
 
@@ -128,6 +136,7 @@ internal fun Control360App(graph: AppGraph, openInbox: Boolean, consumeInbox: ()
 private fun PublicNavigation(access: Access.SignedOut, settings: Settings, form: FormStatus, model: AppViewModel) {
     val nav = rememberNavController()
     val current by nav.currentBackStackEntryAsState()
+    var firebaseMode by rememberSaveable(model.firebaseAvailable) { mutableStateOf(model.firebaseAvailable) }
     val goBack: () -> Unit = {
         model.clearError()
         nav.popBackStack()
@@ -135,13 +144,20 @@ private fun PublicNavigation(access: Access.SignedOut, settings: Settings, form:
 
     @Composable
     fun AccessForm() {
-        LoginScreen(
-            settings, form, model::login,
-            { model.clearError(); nav.navigate(Route.SERVER) { launchSingleTop = true } },
-            model::demo,
-            notice = access.message,
-            retrySession = { model.restore() }.takeIf { access.retry },
-        )
+        key(firebaseMode) {
+            LoginScreen(
+                settings, form, if (firebaseMode) model::loginFirebase else model::login,
+                { model.clearError(); nav.navigate(Route.SERVER) { launchSingleTop = true } },
+                model::demo,
+                notice = access.message,
+                retrySession = { model.restore() }.takeIf { access.retry },
+                firebase = firebaseMode,
+                switchBackend = {
+                    model.clearError()
+                    firebaseMode = !firebaseMode
+                }.takeIf { model.firebaseAvailable },
+            )
+        }
     }
 
     Scaffold(
@@ -164,6 +180,42 @@ private fun PublicNavigation(access: Access.SignedOut, settings: Settings, form:
                 ServerScreen(settings, form, { url, ai ->
                     model.configure(url, ai) { nav.popBackStack() }
                 })
+            }
+        }
+    }
+}
+
+@Composable
+private fun FirebaseNavigation(graph: AppGraph, profile: FirebaseProfile, form: FormStatus, logout: () -> Unit) {
+    var showStaff by rememberSaveable { mutableStateOf(false) }
+    val staff = showStaff && profile.role == Role.ADMIN
+    LaunchedEffect(profile) { graph.sessions.watchFirebase(profile) }
+    BackHandler(staff) { showStaff = false }
+    Scaffold(
+        containerColor = Navy,
+        topBar = { if (staff) Header("Personal", onBack = { showStaff = false }) },
+    ) { padding ->
+        if (staff) {
+            val accounts = checkNotNull(graph.firebaseAccounts)
+            val owner = remember(profile.uid) {
+                object : ViewModelStoreOwner {
+                    override val viewModelStore = ViewModelStore()
+                }
+            }
+            DisposableEffect(owner) { onDispose { owner.viewModelStore.clear() } }
+            val model: FirebaseStaffViewModel = viewModel(viewModelStoreOwner = owner) {
+                FirebaseStaffViewModel(accounts, profile)
+            }
+            FirebaseStaffScreen(model, Modifier.padding(padding))
+        } else {
+            ScreenColumn(Modifier.padding(padding)) {
+                VendiaLogo()
+                PageTitle(profile.role.label, profile.name)
+                if (profile.role == Role.ADMIN) {
+                    PrimaryButton("Gestionar cuentas", { showStaff = true }, Modifier.fillMaxWidth(), icon = R.drawable.ic_person)
+                }
+                InfoLine("Durante la migración, abre Usar servidor Django en el inicio de sesión para entrar a los módulos de la tienda.")
+                OutlinedButton(logout, enabled = !form.busy) { Text("Cerrar sesión") }
             }
         }
     }
