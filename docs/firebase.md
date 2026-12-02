@@ -17,11 +17,11 @@ Las reglas permiten que cada cuenta activa lea su perfil `personal/{uid}`. Una c
 ## Registrar al administrador inicial
 
 1. En **Authentication → Usuarios**, crea la cuenta que usarás para administrar. Usa un correo y una contraseña que controles. Copia el **UID** que muestra Firebase Console.
-2. En una terminal con Node.js 20 o posterior y Google Cloud CLI, autentica a un operador autorizado. La cuenta del operador necesita consultar usuarios de Authentication y escribir en Firestore (por ejemplo, los roles IAM **Firebase Authentication Viewer** y **Cloud Datastore User** en el proyecto de Vendia).
-3. Desde la raíz del repositorio, ejecuta estos comandos con el ID del proyecto y el UID del paso 1. El script usa las credenciales de Google del operador. La contraseña del administrador se introduce únicamente al crear la cuenta y al iniciar sesión.
+2. En Google Cloud habilita **IAM Service Account Credentials API** y crea una cuenta de servicio con los roles **Firebase Authentication Viewer** y **Cloud Datastore User**. Otorga a tu usuario **Service Account Token Creator** sobre esa cuenta. Así puedes obtener credenciales temporales sin descargar una clave privada.
+3. Con Node.js 20 o posterior y Google Cloud CLI, ejecuta estos comandos desde la raíz del repositorio. Sustituye el correo de la cuenta de servicio, el ID de tu proyecto y el UID del paso 1. La contraseña del administrador se introduce únicamente al crear la cuenta y al iniciar sesión.
 
 ```bash
-gcloud auth application-default login
+gcloud auth application-default login --impersonate-service-account CUENTA_SERVICIO@ID_DE_TU_PROYECTO.iam.gserviceaccount.com
 npm ci --prefix firebase
 node firebase/bootstrap-admin.mjs ID_DE_TU_PROYECTO UID_DEL_ADMINISTRADOR
 ```
@@ -53,4 +53,4 @@ $env:FIRESTORE_EMULATOR_HOST = "127.0.0.1:8180"
 npm --prefix firebase test
 ```
 
-[Precios y planes de Firebase](https://firebase.google.com/docs/projects/billing/firebase-pricing-plans) · [Configuración de Cloud Functions](https://firebase.google.com/docs/functions/get-started) · [Application Default Credentials](https://cloud.google.com/docs/authentication/provide-credentials-adc)
+[Precios y planes de Firebase](https://firebase.google.com/docs/projects/billing/firebase-pricing-plans) · [Configuración de Cloud Functions](https://firebase.google.com/docs/functions/get-started) · [Credenciales temporales de Google Cloud](https://cloud.google.com/docs/authentication/set-up-adc-local-dev-environment)
