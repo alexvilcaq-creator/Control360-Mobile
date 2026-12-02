@@ -19,6 +19,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.Image
 import androidx.compose.ui.res.painterResource
+import com.tecsup.control360mobile.BuildConfig
 import com.tecsup.control360mobile.R
 import com.tecsup.control360mobile.data.local.Settings
 import com.tecsup.control360mobile.domain.Role
@@ -67,8 +68,12 @@ internal fun WelcomeScreen(
             }
         }
         OutlinedButton(
-            { demoOptions = !demoOptions }, enabled = !form.busy, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+            { onDemo(Role.SELLER) }, enabled = !form.busy, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+        ) { Text("Probar como vendedor") }
+        TextButton(
+            { demoOptions = !demoOptions }, enabled = !form.busy, modifier = Modifier.fillMaxWidth(),
         ) { Text(if (demoOptions) "Ocultar demostración" else "Explorar demostración") }
+        Text("Vendia ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.labelSmall, color = Mist)
         AnimatedVisibility(demoOptions) { DemoRolePicker(form.busy, onDemo) }
     }
 }
@@ -80,7 +85,9 @@ private fun DemoRolePicker(busy: Boolean, onDemo: (Role) -> Unit) {
         Text("Practica con datos de ejemplo en este dispositivo.", color = Mist)
         Column {
             Role.entries.forEach { role ->
-                TextButton({ onDemo(role) }, enabled = !busy) { Text(role.label) }
+                TextButton({ onDemo(role) }, enabled = !busy) {
+                    Text(if (role == Role.SELLER) "Vendedor" else role.label)
+                }
             }
         }
     }

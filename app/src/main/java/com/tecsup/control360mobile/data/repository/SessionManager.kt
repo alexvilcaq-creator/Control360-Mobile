@@ -23,6 +23,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import javax.net.ssl.SSLHandshakeException
 
 internal sealed interface Access {
     data object Checking : Access
@@ -82,7 +83,17 @@ internal class SessionManager(
         if (server.isBlank()) throw OperationError("Configura primero la dirección del servidor.")
         clearPrivateData()
         val remote = clientFor(server)
-        val account = remote.login(username.trim(), password)
+        val account = try {
+            remote.login(username.trim(), password)
+        } catch (error: OperationError) {
+            val message = when {
+                error.cause is SSLHandshakeException -> "El certificado HTTPS del servidor no es de confianza. Verifica la dirección y el certificado."
+                error is NetworkError -> "No pudimos contactar con tu servidor. Comprueba que Django esté iniciado y revisa la dirección configurada."
+                error.status == 404 -> "No encontramos el inicio de sesión de Control360. Escribe la dirección base de Django."
+                else -> throw error
+            }
+            throw OperationError(message, error.status, error)
+        }
         _access.value = Access.Active(Session(account, server))
     }
 
@@ -101,10 +112,11 @@ internal class SessionManager(
             try {
                 probe.read { csrf().csrfToken }
             } catch (error: OperationError) {
-                val message = if (error.status == 404) {
-                    "Esa dirección no expone la API de Control360. Usa la dirección base del servidor."
-                } else {
-                    "No se pudo verificar Control360 en esa dirección. ${error.message.orEmpty()}"
+                val message = when {
+                    error.cause is SSLHandshakeException ->
+                        "El certificado HTTPS no es de confianza. Verifica la dirección y el certificado del servidor."
+                    error.status == 404 -> "Esa dirección no expone la API de Control360. Usa la dirección base del servidor."
+                    else -> "No se pudo verificar Control360 en esa dirección. ${error.message.orEmpty()}"
                 }
                 throw OperationError(message, error.status, error)
             }

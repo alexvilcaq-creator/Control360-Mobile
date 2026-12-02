@@ -47,6 +47,9 @@ internal fun DashboardScreen(
 ) {
     val role = session.account.role
     ScreenColumn(modifier) {
+        if (role == Role.SELLER && createOrder != null) {
+            PrimaryButton("Nuevo pedido", createOrder, Modifier.fillMaxWidth(), icon = R.drawable.ic_orders)
+        }
         DashboardHero(role)
         when (role) {
             Role.ADMIN -> {
@@ -61,9 +64,6 @@ internal fun DashboardScreen(
                 WarehouseMapLink(warehouseMap)
             }
             Role.SELLER -> {
-                if (createOrder != null) {
-                    PrimaryButton("Nuevo pedido", createOrder, Modifier.fillMaxWidth(), icon = R.drawable.ic_orders)
-                }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     QuickAccess("Escanear producto", "Precio y disponibilidad", R.drawable.ic_scan, Sky, scanner, Modifier.weight(1f))
                     QuickAccess(stringResource(R.string.assistant_name), "Consulta tus pedidos", R.drawable.ic_ai, Emerald, assistant, Modifier.weight(1f))

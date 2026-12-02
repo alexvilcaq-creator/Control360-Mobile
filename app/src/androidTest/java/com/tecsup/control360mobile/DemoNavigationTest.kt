@@ -181,7 +181,8 @@ class DemoNavigationTest {
 
     @Test
     fun sellerSendsAnOrderInThePracticeWorkspace() {
-        enterDemo("Ventas")
+        waitFor("Probar como vendedor")
+        clickInColumn("Probar como vendedor")
         clickInColumn("Nuevo pedido")
         val list = compose.onNode(hasScrollToIndexAction())
         waitFor("Mercado Central")
@@ -200,7 +201,7 @@ class DemoNavigationTest {
     private fun enterDemo(role: String) {
         waitFor("Explorar demostración")
         clickInColumn("Explorar demostración")
-        clickInColumn(role)
+        clickInColumn(if (role == "Ventas") "Vendedor" else role)
     }
 
     private fun openRow(label: String) {
