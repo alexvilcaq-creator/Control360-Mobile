@@ -164,6 +164,7 @@ class DemoNavigationTest {
         enterDemo("Almacén")
         waitFor("Panel de almacén")
         click("Preparación")
+        compose.onNodeWithText("Añadir pedido").assertDoesNotExist()
         openRow("PED-1084")
         waitFor("Productos y cantidades")
         compose.onNodeWithText("Compartir lista de preparación").assertExists()
@@ -183,8 +184,14 @@ class DemoNavigationTest {
     fun sellerSendsAnOrderInThePracticeWorkspace() {
         waitFor("Probar como vendedor")
         clickInColumn("Probar como vendedor")
-        clickInColumn("Nuevo pedido")
+        waitFor("Panel de ventas")
+        compose.onNodeWithText("Añadir pedido").assertIsDisplayed()
+        click("Ventas")
+        waitFor("Mis pedidos")
         val list = compose.onNode(hasScrollToIndexAction())
+        list.performScrollToNode(hasText("PED-1080"))
+        compose.onNodeWithText("Añadir pedido").assertIsDisplayed()
+        click("Añadir pedido")
         waitFor("Mercado Central")
         list.performScrollToNode(hasText("Mercado Central"))
         click("Mercado Central")
@@ -196,6 +203,14 @@ class DemoNavigationTest {
         click("Enviar al almacén")
         click("Enviar")
         waitFor("Pedido enviado")
+        compose.onNodeWithText("PED-1085 · Pendiente").assertIsDisplayed()
+        click("Ver pedido")
+        waitFor("Detalle del pedido")
+        waitFor("PED-1085")
+        back()
+        waitFor("Añadir pedido")
+        list.performScrollToNode(hasText("PED-1085"))
+        compose.onNodeWithText("PED-1085").assertIsDisplayed()
     }
 
     private fun enterDemo(role: String) {

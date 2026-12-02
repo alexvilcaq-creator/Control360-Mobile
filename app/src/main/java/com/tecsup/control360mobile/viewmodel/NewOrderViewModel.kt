@@ -40,7 +40,7 @@ internal data class NewOrderUi(
     val savingCustomer: Boolean = false,
     val customerError: String? = null,
     val error: String? = null,
-    val createdId: Long? = null,
+    val createdOrder: Order? = null,
 )
 
 internal class NewOrderViewModel(
@@ -60,7 +60,7 @@ internal class NewOrderViewModel(
 
     fun saveCustomer(input: CustomerInput) {
         val current = _state.value
-        if (current.savingCustomer || current.sending || current.draft.requestKey != null || current.createdId != null) return
+        if (current.savingCustomer || current.sending || current.draft.requestKey != null || current.createdOrder != null) return
         _state.value = current.copy(savingCustomer = true, customerError = null)
         viewModelScope.launch {
             attempt { repository.createCustomer(input) }.fold(
@@ -89,7 +89,7 @@ internal class NewOrderViewModel(
 
     private fun edit(change: (OrderDraft) -> OrderDraft) {
         val current = _state.value
-        if (current.sending || current.draft.requestKey != null || current.createdId != null) return
+        if (current.sending || current.draft.requestKey != null || current.createdOrder != null) return
         val draft = change(current.draft)
         store(draft)
         _state.value = current.copy(draft = draft, error = null)
@@ -98,7 +98,7 @@ internal class NewOrderViewModel(
     fun submit() {
         val current = _state.value
         val draft = current.draft
-        if (current.sending || current.savingCustomer || current.createdId != null || !draft.valid) return
+        if (current.sending || current.savingCustomer || current.createdOrder != null || !draft.valid) return
         val key = draft.requestKey ?: UUID.randomUUID().toString()
         val submitted = draft.copy(requestKey = key)
         store(submitted)
@@ -110,7 +110,7 @@ internal class NewOrderViewModel(
             attempt { repository.createOrder(request) }.fold(
                 onSuccess = {
                     store(OrderDraft())
-                    _state.value = NewOrderUi(OrderDraft(), createdId = it.id)
+                    _state.value = NewOrderUi(OrderDraft(), createdOrder = it)
                 },
                 onFailure = { error ->
                     val status = (error as? OperationError)?.status

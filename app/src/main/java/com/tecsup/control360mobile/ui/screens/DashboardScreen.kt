@@ -48,7 +48,7 @@ internal fun DashboardScreen(
     val role = session.account.role
     ScreenColumn(modifier) {
         if (role == Role.SELLER && createOrder != null) {
-            PrimaryButton("Nuevo pedido", createOrder, Modifier.fillMaxWidth(), icon = R.drawable.ic_orders)
+            PrimaryButton("Añadir pedido", createOrder, Modifier.fillMaxWidth(), icon = R.drawable.ic_orders)
         }
         DashboardHero(role)
         when (role) {

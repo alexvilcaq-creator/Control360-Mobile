@@ -38,7 +38,7 @@ Ejecuta `python manage.py test test_mobile_extensions` desde el backend desechab
 | Pasos | Resultado esperado |
 | --- | --- |
 | Abre **Explorar demostración** y elige **Almacén**. | Se abre su panel con la cola de preparación y el plano. |
-| Elige **Ventas**, abre **Nuevo pedido**, registra un cliente de ejemplo y agrega un producto por SKU. | Puedes enviar el pedido y consultarlo desde **Preparación** al cambiar al perfil de Almacén. |
+| Pulsa **Probar como vendedor**. Abre **Ventas → Añadir pedido**, elige o registra un cliente de ejemplo y agrega un producto por SKU. | El botón de Ventas sigue visible al desplazar la lista. Al enviar el pedido aparece su código. Puedes abrir la ficha y encontrar el pedido en **Preparación** al cambiar a Almacén. |
 | Entra en **Preparación → Mis asignados**. Reporta una incidencia desde la ficha de un producto. | Aparecen los pedidos asignados a tu cuenta y el reporte se muestra en **Mis incidencias**. |
 | Elige Ventas en **Probar con datos de ejemplo**. Abre `PED-1080` y registra un cobro de ejemplo. | Puedes confirmar la entrega y consultar el pago en **Cobros**. |
 | Cambia a Administración y abre **Historial de cobros** o **Revisar incidencias**. | Puedes anular un cobro con motivo o revisar el reporte de Almacén. |
@@ -54,7 +54,7 @@ Ejecuta `python manage.py test test_mobile_extensions` desde el backend desechab
 
 ## Flujo entre cuentas de Django
 
-1. Con una cuenta de **Ventas**, abre **Nuevo pedido**. Elige un cliente existente o regístralo con nombre y documento. Busca por nombre o SKU, agrega un producto con existencias y confirma **Enviar al almacén**. Guarda el código y verifica **Pendiente** en **Mis pedidos**.
+1. Con una cuenta de **Ventas**, pulsa **Añadir pedido** en **Inicio** o **Ventas**. Elige un cliente existente o regístralo con nombre y documento. Busca por nombre o SKU, agrega un producto con existencias y confirma **Enviar al almacén**. Pulsa **Ver pedido** para abrir la ficha con el código y el estado **Pendiente**.
 2. Con una cuenta de **Almacén** vinculada a un trabajador activo, abre **Preparación** y busca ese código. Acepta el pedido, búscalo en **Mis asignados** y abre una línea en el plano del almacén. Confirma **Iniciar preparación** y **Marcar como listo**.
 3. Vuelve a **Mis pedidos** en Ventas y a **Pedidos** en Administración. Actualiza la ficha y comprueba que el mismo pedido figura como **Listo**.
 4. Con **Administración**, registra y edita un producto en **Inventario**, crea y edita una cuenta de Ventas o Almacén en **Gestionar cuentas** y abre **Reportes** para consultar tardanzas y alertas de stock. Django solo permite cambiar los roles de cuentas editables sin ficha laboral.

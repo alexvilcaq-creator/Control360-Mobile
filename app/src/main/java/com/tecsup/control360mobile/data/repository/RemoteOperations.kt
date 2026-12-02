@@ -84,7 +84,9 @@ internal class RemoteOperations(
         val input = OrderInputDto(submission.requestKey, submission.customerId, submission.lines.map {
             OrderLineDto(it.productId, it.quantity)
         })
-        return write { createOrder(input).toModel(role) }
+        val created = write { createOrder(input).toModel(role) }
+        save("order/${created.id}", created)
+        return created
     }
 
     private fun checkOrderCreation() {

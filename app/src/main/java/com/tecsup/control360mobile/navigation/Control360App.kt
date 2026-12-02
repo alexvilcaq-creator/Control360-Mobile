@@ -207,6 +207,9 @@ private fun OperationsNavigation(
     }
     val primary = tabs.find { it.route == tabRoute }
     val openMap: () -> Unit = { nav.navigate(Route.WORK_SITES) { launchSingleTop = true } }
+    val createOrder: (() -> Unit)? = if (role.canCreateOrders) {
+        { nav.navigate(Route.NEW_ORDER) { launchSingleTop = true } }
+    } else null
 
     LaunchedEffect(openInbox, nav) {
         if (openInbox) {
@@ -271,14 +274,11 @@ private fun OperationsNavigation(
                     scanner = { nav.navigate(Route.SCANNER) },
                     payments = { if (role.canUsePayments) nav.main(Route.PAYMENTS) },
                     incidents = { if (role.canUseIncidents) nav.main(Route.INCIDENTS) },
-                    createOrder = ({ nav.navigate(Route.NEW_ORDER) }).takeIf { role.canCreateOrders },
+                    createOrder = createOrder,
                     staff = ({ nav.navigate(Route.STAFF) }).takeIf { role == Role.ADMIN },
                     reports = ({ nav.navigate(Route.REPORTS) }).takeIf { !session.isDemo && role == Role.ADMIN },
                 )
             }
-            val createOrder: (() -> Unit)? = if (role.canCreateOrders) {
-                { nav.navigate(Route.NEW_ORDER) }
-            } else null
             orderLists(repository, role, createOrder) { nav.navigate(Route.order(it)) }
             if (createOrder != null) composable(Route.NEW_ORDER) {
                 val order: NewOrderViewModel = viewModel { NewOrderViewModel(repository, createSavedStateHandle()) }

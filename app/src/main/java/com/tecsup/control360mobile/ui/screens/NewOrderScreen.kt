@@ -30,8 +30,8 @@ internal fun NewOrderScreen(
     val people by customers.state.collectAsStateWithLifecycle()
     val catalog by products.state.collectAsStateWithLifecycle()
     val draft = ui.draft
-    val editable = !ui.sending && !ui.savingCustomer && draft.requestKey == null && ui.createdId == null
-    val created = ui.createdId
+    val created = ui.createdOrder
+    val editable = !ui.sending && !ui.savingCustomer && draft.requestKey == null && created == null
     var confirm by remember { mutableStateOf(false) }
     var createCustomer by rememberSaveable { mutableStateOf(false) }
     var choosingCustomer by rememberSaveable { mutableStateOf(draft.customer == null) }
@@ -51,8 +51,10 @@ internal fun NewOrderScreen(
             }
             if (created != null) {
                 item("sent") {
-                    StatePanel("Pedido enviado", "Almacén ya puede consultar el pedido.", R.drawable.ic_check,
-                        action = "Ver estado", onClick = { openOrder(created) })
+                    StatePanel(
+                        "Pedido enviado", "${created.code} · ${created.status.label}", R.drawable.ic_check,
+                        action = "Ver pedido", onClick = { openOrder(created.id) },
+                    )
                 }
             } else {
                 item("customer") {

@@ -35,65 +35,71 @@ internal fun OrdersScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val (title, subtitle) = when (role) {
         Role.ADMIN -> "Gestión de pedidos" to "Asigna operarios y supervisa la preparación y la entrega."
-        Role.SELLER -> "Mis pedidos" to "Consulta tus ventas y confirma las entregas listas."
+        Role.SELLER -> "Mis pedidos" to "Registra pedidos, consulta su estado y confirma las entregas."
         Role.WAREHOUSE -> "Cola de preparación" to "Acepta pedidos pendientes y prepara los que tienes asignados."
     }
-    ScreenList(modifier) {
-        item("header") {
-            IllustratedHeader(
-                title, subtitle,
-                R.drawable.art_dispatch, R.drawable.ic_orders,
+    Column(modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+        if (role == Role.SELLER && create != null) {
+            PrimaryButton(
+                "Añadir pedido", create,
+                Modifier.widthIn(max = 760.dp).fillMaxWidth().padding(start = 20.dp, top = 12.dp, end = 20.dp),
+                icon = R.drawable.ic_orders,
             )
         }
-        if (create != null) item("new-order") {
-            PrimaryButton("Nuevo pedido", create, Modifier.fillMaxWidth(), icon = R.drawable.ic_orders)
-        }
-        if (role == Role.WAREHOUSE) item("queue") {
-            FilterRow {
-                SelectFilter("Todos los disponibles", !state.filters.assignedToMe) {
-                    viewModel.filters(state.filters.copy(assignedToMe = false, status = null))
-                }
-                SelectFilter("Mis asignados", state.filters.assignedToMe) {
-                    viewModel.filters(state.filters.copy(assignedToMe = true, status = null))
-                }
+        ScreenList(Modifier.weight(1f)) {
+            item("header") {
+                IllustratedHeader(title, subtitle, R.drawable.art_dispatch, R.drawable.ic_orders)
             }
-        }
-        item("search") {
-            SearchBox(state.filters.query, { viewModel.filters(state.filters.copy(query = it), true) }, "Pedido, cliente o SKU")
-        }
-        item("filters") {
-            FilterRow {
-                SelectFilter("Todos", state.filters.status == null) { viewModel.filters(state.filters.copy(status = null)) }
-                OrderStatus.entries.filter { it != OrderStatus.UNKNOWN }.forEach { status ->
-                    SelectFilter(status.label, state.filters.status == status) {
-                        viewModel.filters(state.filters.copy(status = status))
+            if (role == Role.ADMIN && create != null) item("new-order") {
+                PrimaryButton("Nuevo pedido", create, Modifier.fillMaxWidth(), icon = R.drawable.ic_orders)
+            }
+            if (role == Role.WAREHOUSE) item("queue") {
+                FilterRow {
+                    SelectFilter("Todos los disponibles", !state.filters.assignedToMe) {
+                        viewModel.filters(state.filters.copy(assignedToMe = false, status = null))
+                    }
+                    SelectFilter("Mis asignados", state.filters.assignedToMe) {
+                        viewModel.filters(state.filters.copy(assignedToMe = true, status = null))
                     }
                 }
             }
-        }
-        when (val content = state.content) {
-            is Content.Ready -> {
-                item("summary") {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        CacheNotice(content.cachedAt)
-                        SectionHeading("${state.total} pedidos", "Actualizar", viewModel::refresh)
+            item("search") {
+                SearchBox(state.filters.query, { viewModel.filters(state.filters.copy(query = it), true) }, "Pedido, cliente o SKU")
+            }
+            item("filters") {
+                FilterRow {
+                    SelectFilter("Todos", state.filters.status == null) { viewModel.filters(state.filters.copy(status = null)) }
+                    OrderStatus.entries.filter { it != OrderStatus.UNKNOWN }.forEach { status ->
+                        SelectFilter(status.label, state.filters.status == status) {
+                            viewModel.filters(state.filters.copy(status = status))
+                        }
                     }
-                }
-                if (content.data.isEmpty()) {
-                    item("empty") {
-                        StatePanel("Sin pedidos", "Cambia la búsqueda o el filtro para ver otros resultados.", R.drawable.ic_orders)
-                    }
-                }
-                items(content.data.distinctBy { it.id }, key = { it.id }, contentType = { "order" }) { order ->
-                    OrderCard(order) { open(order.id) }
-                }
-                item("more") {
-                    MoreButton(state.nextPage != null, state.loadingMore, state.moreError, viewModel::more)
                 }
             }
+            when (val content = state.content) {
+                is Content.Ready -> {
+                    item("summary") {
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            CacheNotice(content.cachedAt)
+                            SectionHeading("${state.total} pedidos", "Actualizar", viewModel::refresh)
+                        }
+                    }
+                    if (content.data.isEmpty()) {
+                        item("empty") {
+                            StatePanel("Sin pedidos", "Cambia la búsqueda o el filtro para ver otros resultados.", R.drawable.ic_orders)
+                        }
+                    }
+                    items(content.data.distinctBy { it.id }, key = { it.id }, contentType = { "order" }) { order ->
+                        OrderCard(order) { open(order.id) }
+                    }
+                    item("more") {
+                        MoreButton(state.nextPage != null, state.loadingMore, state.moreError, viewModel::more)
+                    }
+                }
 
-            Content.Loading, is Content.Failed -> item("status") {
-                ContentPanel(content, viewModel::refresh) { _, _ -> }
+                Content.Loading, is Content.Failed -> item("status") {
+                    ContentPanel(content, viewModel::refresh) { _, _ -> }
+                }
             }
         }
     }
