@@ -8,9 +8,9 @@ Aplicación Android para supervisar pedidos, ubicar productos, consultar existen
 2. Instala **Android SDK Platform 37.0** y **Android SDK Build-Tools 36.0.0** en SDK Manager.
 3. Selecciona **JDK 25** como Gradle JDK y sincroniza. El proyecto usa el wrapper de **Gradle 9.5.0**.
 4. Selecciona la configuración **app**. Ejecuta en Android **API 26 o superior**. Si usas un teléfono, activa la depuración USB y autoriza tu equipo.
-5. En **Iniciar sesión**, pulsa **Probar con datos de ejemplo** y elige un rol. Para trabajar con datos reales, configura la dirección HTTPS de tu servidor Control360 e inicia sesión con tu cuenta.
+5. En el inicio, pulsa **Conectar servidor** y valida la dirección HTTPS de Control360. Inicia sesión con tu cuenta. Para practicar, elige **Explorar demostración** y selecciona Ventas, Almacén o Administración.
 
-El modo demostración funciona sin servidor. Los cambios que hagas allí se mantienen en memoria mientras el proceso de la app sigue activo. Usa el [código de ejemplo](docs/evidencias/codigo-demo.png) para probar el lector desde otro dispositivo o escribe el SKU `ABA-001`.
+El modo demostración funciona sin servidor. Puedes crear un pedido ficticio en Ventas y prepararlo al cambiar a Almacén. Los datos de ejemplo se mantienen en memoria mientras el proceso sigue activo. Usa una sesión de Django para gestionar cuentas reales. Usa el [código de ejemplo](docs/evidencias/codigo-demo.png) para probar el lector desde otro dispositivo o escribe el SKU `ABA-001`.
 
 ## Funciones
 

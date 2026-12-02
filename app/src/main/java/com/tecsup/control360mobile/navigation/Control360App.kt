@@ -1,7 +1,6 @@
 package com.tecsup.control360mobile.navigation
 
 import android.net.Uri
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -95,7 +94,6 @@ private enum class MainTab(val route: String, val label: String, val icon: Int) 
     INVENTORY(Route.INVENTORY, "Inventario", R.drawable.ic_inventory),
     ASSISTANT(Route.ASSISTANT, "IA", R.drawable.ic_ai),
     STAFF(Route.STAFF, "Personal", R.drawable.ic_person),
-    DEMO_STAFF(Route.ATTENDANCE, "Personal", R.drawable.ic_person),
     SALES(Route.ORDERS, "Ventas", R.drawable.ic_orders),
     PAYMENTS(Route.PAYMENTS, "Cobros", R.drawable.ic_receipt),
     CATALOG(Route.INVENTORY, "Catálogo", R.drawable.ic_inventory),
@@ -106,7 +104,7 @@ private enum class MainTab(val route: String, val label: String, val icon: Int) 
 
 private fun Session.tabs() = when (account.role) {
     Role.ADMIN -> listOf(MainTab.HOME, MainTab.ORDERS, MainTab.INVENTORY,
-        if (isDemo) MainTab.DEMO_STAFF else MainTab.STAFF, MainTab.ASSISTANT)
+        MainTab.STAFF, MainTab.ASSISTANT)
     Role.SELLER -> listOf(MainTab.HOME, MainTab.SALES, MainTab.PAYMENTS, MainTab.CATALOG, MainTab.MY_SHIFT)
     Role.WAREHOUSE -> listOf(MainTab.HOME, MainTab.PREPARATION, MainTab.INVENTORY, MainTab.INCIDENTS, MainTab.MY_SHIFT)
 }
@@ -138,10 +136,8 @@ private fun PublicNavigation(access: Access.SignedOut, settings: Settings, form:
     val current by nav.currentBackStackEntryAsState()
     val goBack: () -> Unit = {
         model.clearError()
-        if (nav.previousBackStackEntry != null) nav.popBackStack()
-        else nav.navigate(Route.WELCOME) { popUpTo(Route.LOGIN) { inclusive = true } }
+        nav.popBackStack()
     }
-    BackHandler(current?.destination?.route == Route.LOGIN && nav.previousBackStackEntry == null, goBack)
     Scaffold(
         containerColor = Navy,
         topBar = {
@@ -152,14 +148,16 @@ private fun PublicNavigation(access: Access.SignedOut, settings: Settings, form:
         },
     ) { padding ->
         NavHost(
-            nav, Route.LOGIN, Modifier.padding(padding).imePadding(),
+            nav, Route.WELCOME, Modifier.padding(padding).imePadding(),
             enterTransition = { fadeIn(tween(220)) + slideInVertically(tween(220)) { it / 26 } },
             exitTransition = { fadeOut(tween(150)) },
         ) {
             composable(Route.WELCOME) {
                 WelcomeScreen(
+                    settings,
                     { model.clearError(); nav.navigate(Route.LOGIN) },
-                    { model.demo(Role.WAREHOUSE) },
+                    { model.clearError(); nav.navigate(Route.SERVER) },
+                    model::demo,
                     form, form.error ?: access.message,
                     { model.restore() }.takeIf { access.retry },
                 )
@@ -175,7 +173,12 @@ private fun PublicNavigation(access: Access.SignedOut, settings: Settings, form:
             }
             composable(Route.SERVER) {
                 ServerScreen(settings, form, { url, ai ->
-                    model.configure(url, ai) { nav.popBackStack() }
+                    model.configure(url, ai) {
+                        nav.navigate(Route.LOGIN) {
+                            popUpTo(Route.WELCOME)
+                            launchSingleTop = true
+                        }
+                    }
                 })
             }
         }
@@ -268,12 +271,12 @@ private fun OperationsNavigation(
                     scanner = { nav.navigate(Route.SCANNER) },
                     payments = { if (role.canUsePayments) nav.main(Route.PAYMENTS) },
                     incidents = { if (role.canUseIncidents) nav.main(Route.INCIDENTS) },
-                    createOrder = ({ nav.navigate(Route.NEW_ORDER) }).takeIf { !session.isDemo && role.canCreateOrders },
-                    staff = ({ nav.navigate(Route.STAFF) }).takeIf { !session.isDemo && role == Role.ADMIN },
+                    createOrder = ({ nav.navigate(Route.NEW_ORDER) }).takeIf { role.canCreateOrders },
+                    staff = ({ nav.navigate(Route.STAFF) }).takeIf { role == Role.ADMIN },
                     reports = ({ nav.navigate(Route.REPORTS) }).takeIf { !session.isDemo && role == Role.ADMIN },
                 )
             }
-            val createOrder: (() -> Unit)? = if (!session.isDemo && role.canCreateOrders) {
+            val createOrder: (() -> Unit)? = if (role.canCreateOrders) {
                 { nav.navigate(Route.NEW_ORDER) }
             } else null
             orderLists(repository, role, createOrder) { nav.navigate(Route.order(it)) }
@@ -281,15 +284,24 @@ private fun OperationsNavigation(
                 val order: NewOrderViewModel = viewModel { NewOrderViewModel(repository, createSavedStateHandle()) }
                 val customers: OrderCustomersViewModel = viewModel { OrderCustomersViewModel(repository) }
                 val products: OrderProductsViewModel = viewModel { OrderProductsViewModel(repository) }
-                NewOrderScreen(order, customers, products) { id ->
+                NewOrderScreen(order, customers, products, session.isDemo) { id ->
                     nav.navigate(Route.order(id)) { popUpTo(Route.NEW_ORDER) { inclusive = true } }
                 }
             }
-            if (role == Role.ADMIN && !session.isDemo) {
-                composable(Route.STAFF) {
+            if (role == Role.ADMIN) composable(Route.STAFF) {
+                if (session.isDemo) ScreenColumn {
+                    StatePanel(
+                        "Cuentas de Ventas y Almacén",
+                        "Conecta Django e inicia sesión como administrador para crear cuentas, editar sus datos y gestionar el acceso.",
+                        R.drawable.ic_person,
+                    )
+                    OutlinedButton({ nav.navigate(Route.ATTENDANCE) }) { Text("Consultar asistencias de ejemplo") }
+                } else {
                     val state: StaffViewModel = viewModel { StaffViewModel(repository) }
-                    StaffScreen(state, session.account.id) { nav.navigate(Route.ATTENDANCE) }
+                    StaffScreen(state) { nav.navigate(Route.ATTENDANCE) }
                 }
+            }
+            if (role == Role.ADMIN && !session.isDemo) {
                 composable(Route.REPORTS) {
                     val state: ReportsViewModel = viewModel { ReportsViewModel(repository) }
                     ReportsScreen(state)

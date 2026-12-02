@@ -219,6 +219,7 @@ enum class AiScope(val code: String, val label: String) {
     WAREHOUSE("warehouse", "Almacén"),
 }
 
+data class AssistantAvailability(val ready: Boolean, val message: String? = null)
 data class AssistantAnswer(val text: String, val model: String)
 
 open class OperationError(message: String, val status: Int? = null, cause: Throwable? = null) :

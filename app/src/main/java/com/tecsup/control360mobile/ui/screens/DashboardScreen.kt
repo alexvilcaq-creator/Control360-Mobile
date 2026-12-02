@@ -50,15 +50,13 @@ internal fun DashboardScreen(
         DashboardHero(role)
         when (role) {
             Role.ADMIN -> {
+                if (staff != null) PrimaryButton("Gestionar cuentas", staff, Modifier.fillMaxWidth(), icon = R.drawable.ic_person)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     QuickAccess("Historial de cobros", "Consulta y anula pagos", R.drawable.ic_receipt, Sky, payments, Modifier.weight(1f))
                     QuickAccess("Revisar incidencias", "Reportes de inventario", R.drawable.ic_warning, Amber, incidents, Modifier.weight(1f))
                 }
-                if (staff != null && reports != null) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        QuickAccess("Trabajadores y roles", "Consulta y gestiona fichas", R.drawable.ic_person, Sky, staff, Modifier.weight(1f))
-                        QuickAccess("Reportes", "Asistencia, pedidos y stock", R.drawable.ic_calendar, Emerald, reports, Modifier.weight(1f))
-                    }
+                if (reports != null) {
+                    OutlinedButton(reports, Modifier.fillMaxWidth()) { Text("Reportes y estadísticas") }
                 }
                 WarehouseMapLink(warehouseMap)
             }
@@ -71,7 +69,11 @@ internal fun DashboardScreen(
                     QuickAccess(stringResource(R.string.assistant_name), "Consulta tus pedidos", R.drawable.ic_ai, Emerald, assistant, Modifier.weight(1f))
                 }
             }
-            Role.WAREHOUSE -> WarehouseMapLink(warehouseMap)
+            Role.WAREHOUSE -> {
+                PrimaryButton("Abrir cola de preparación", { orders(OrderStatus.PENDING, false) },
+                    Modifier.fillMaxWidth(), icon = R.drawable.ic_package)
+                WarehouseMapLink(warehouseMap)
+            }
         }
         ContentPanel(content, refresh) { dashboard, cachedAt ->
             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {

@@ -45,10 +45,9 @@ internal class StaffViewModel(private val repository: Control360Repository) :
         directory.copy(profiles = (directory.profiles.filterNot { it.id == profile.id } + profile).sortedBy { it.name })
     }
 
-    fun updateRole(account: StaffAccount, role: Role) = change("Rol actualizado.") { directory ->
-        if (account.role == role) return@change directory
-        val updated = repository.updateRole(account.id, role)
-        directory.copy(accounts = directory.accounts.map { if (it.id == updated.id) updated else it })
+    fun saveAccount(id: Long?, input: StaffAccountInput) = change("Cuenta guardada.") { directory ->
+        val account = repository.saveAccount(id, input)
+        directory.copy(accounts = (directory.accounts.filterNot { it.id == account.id } + account).sortedBy { it.name })
     }
 }
 

@@ -2,6 +2,8 @@ package com.tecsup.control360mobile.ui.screens
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -11,6 +13,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tecsup.control360mobile.R
+import com.tecsup.control360mobile.domain.CustomerInput
 import com.tecsup.control360mobile.ui.components.*
 import com.tecsup.control360mobile.ui.theme.Amber
 import com.tecsup.control360mobile.viewmodel.*
@@ -20,20 +23,32 @@ internal fun NewOrderScreen(
     model: NewOrderViewModel,
     customers: OrderCustomersViewModel,
     products: OrderProductsViewModel,
+    demo: Boolean,
     openOrder: (Long) -> Unit,
 ) {
     val ui by model.state.collectAsStateWithLifecycle()
     val people by customers.state.collectAsStateWithLifecycle()
     val catalog by products.state.collectAsStateWithLifecycle()
     val draft = ui.draft
-    val editable = !ui.sending && draft.requestKey == null && ui.createdId == null
+    val editable = !ui.sending && !ui.savingCustomer && draft.requestKey == null && ui.createdId == null
     val created = ui.createdId
     var confirm by remember { mutableStateOf(false) }
+    var createCustomer by rememberSaveable { mutableStateOf(false) }
     var choosingCustomer by rememberSaveable { mutableStateOf(draft.customer == null) }
+    val selectedId = draft.customer?.id
+    LaunchedEffect(selectedId) {
+        if (selectedId != null) {
+            createCustomer = false
+            choosingCustomer = false
+        }
+    }
 
     Column(Modifier.fillMaxSize().imePadding()) {
         ScreenList(Modifier.weight(1f)) {
-            item("header") { PageTitle("Nuevo pedido", "Selecciona un cliente y los productos para almacén.") }
+            item("header") {
+                PageTitle("Nuevo pedido", "Cliente, productos y cantidades")
+                if (demo) InfoLine("Demostración. Usa datos ficticios. Los cambios duran mientras la app esté en ejecución.")
+            }
             if (created != null) {
                 item("sent") {
                     StatePanel("Pedido enviado", "Almacén ya puede consultar el pedido.", R.drawable.ic_check,
@@ -51,6 +66,10 @@ internal fun NewOrderScreen(
                 if (editable && choosingCustomer) {
                     item("customer-search") {
                         SearchBox(people.filters, { customers.filters(it, true) }, "Nombre o documento")
+                        OutlinedButton({
+                            model.clearCustomerError()
+                            createCustomer = true
+                        }, Modifier.fillMaxWidth()) { Text("Registrar cliente") }
                     }
                     when (val content = people.content) {
                         is Content.Ready -> {
@@ -113,6 +132,11 @@ internal fun NewOrderScreen(
         if (created == null) {
             Surface(tonalElevation = 3.dp) {
                 Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp)) {
+                    val total = draft.lines.sumOf { line ->
+                        (line.price.toBigDecimalOrNull() ?: java.math.BigDecimal.ZERO) *
+                            (line.quantity.toIntOrNull() ?: 0).toBigDecimal()
+                    }
+                    if (draft.lines.isNotEmpty()) DataRow("Total estimado", money(total.toPlainString()))
                     if (draft.requestKey != null && ui.error == null && !ui.sending) {
                         InfoLine("Hay un envío por confirmar. Reintenta el mismo pedido.", R.drawable.ic_warning, Amber)
                     }
@@ -130,6 +154,12 @@ internal fun NewOrderScreen(
             }
         }
     }
+    if (createCustomer) {
+        NewCustomerDialog(
+            demo, ui.savingCustomer, ui.customerError,
+            { if (!ui.savingCustomer) createCustomer = false },
+        ) { input -> model.saveCustomer(input) }
+    }
     if (confirm) {
         AlertDialog(
             onDismissRequest = { confirm = false },
@@ -139,4 +169,43 @@ internal fun NewOrderScreen(
             dismissButton = { TextButton({ confirm = false }) { Text("Volver") } },
         )
     }
+}
+
+@Composable
+private fun NewCustomerDialog(
+    demo: Boolean, busy: Boolean, error: String?, close: () -> Unit, submit: (CustomerInput) -> Unit,
+) {
+    var name by rememberSaveable { mutableStateOf("") }
+    var document by rememberSaveable { mutableStateOf("") }
+    var email by remember { mutableStateOf("") }
+    var phone by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = close,
+        title = { Text("Registrar cliente") },
+        text = {
+            Column(
+                Modifier.heightIn(max = 370.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                OutlinedTextField(name, { name = it.take(160) }, Modifier.fillMaxWidth(),
+                    label = { Text(if (demo) "Nombre de ejemplo" else "Nombre o razón social") }, singleLine = true, enabled = !busy)
+                OutlinedTextField(document, { document = it.take(35) }, Modifier.fillMaxWidth(),
+                    label = { Text(if (demo) "Documento de ejemplo" else "Documento") }, singleLine = true, enabled = !busy)
+                if (!demo) {
+                    OutlinedTextField(email, { email = it.take(254) }, Modifier.fillMaxWidth(),
+                        label = { Text("Correo (opcional)") }, singleLine = true, enabled = !busy,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email))
+                    OutlinedTextField(phone, { phone = it.take(35) }, Modifier.fillMaxWidth(),
+                        label = { Text("Teléfono (opcional)") }, singleLine = true, enabled = !busy,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone))
+                }
+                error?.let { InfoLine(it, R.drawable.ic_warning, Amber) }
+            }
+        },
+        confirmButton = {
+            TextButton({ submit(CustomerInput(name, document, email, phone)) },
+                enabled = !busy && name.isNotBlank() && document.isNotBlank()) { Text(if (busy) "Guardando…" else "Guardar cliente") }
+        },
+        dismissButton = { TextButton(close, enabled = !busy) { Text("Cancelar") } },
+    )
 }

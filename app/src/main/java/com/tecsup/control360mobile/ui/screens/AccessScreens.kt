@@ -1,9 +1,6 @@
 package com.tecsup.control360mobile.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.slideInVertically
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -13,8 +10,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
@@ -22,7 +17,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
-import coil3.compose.AsyncImage
+import androidx.compose.foundation.Image
+import androidx.compose.ui.res.painterResource
 import com.tecsup.control360mobile.R
 import com.tecsup.control360mobile.data.local.Settings
 import com.tecsup.control360mobile.domain.Role
@@ -32,47 +28,59 @@ import com.tecsup.control360mobile.viewmodel.FormStatus
 
 @Composable
 internal fun WelcomeScreen(
+    settings: Settings,
     onLogin: () -> Unit,
-    onDemo: () -> Unit,
+    onConfigure: () -> Unit,
+    onDemo: (Role) -> Unit,
     form: FormStatus,
     alert: String?,
     retrySession: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
-    var visible by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { visible = true }
+    var demoOptions by rememberSaveable { mutableStateOf(false) }
+    val connected = settings.server.isNotBlank()
     ScreenColumn(modifier) {
-        VendiaLogo()
-        Spacer(Modifier.height(6.dp))
-        AnimatedVisibility(visible, enter = fadeIn() + slideInVertically { it / 5 }) {
-            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                Box(
-                    Modifier.fillMaxWidth().heightIn(max = 340.dp).aspectRatio(1.5f)
-                        .clip(MaterialTheme.shapes.extraLarge),
-                ) {
-                    AsyncImage(
-                        model = R.drawable.art_storefront, contentDescription = null, modifier = Modifier.matchParentSize(),
-                        contentScale = ContentScale.Crop,
-                    )
-                    Box(Modifier.matchParentSize().background(Brush.verticalGradient(
-                        listOf(Color.Transparent, Navy.copy(alpha = 0.26f)),
-                    )))
-                }
-                Text(
-                    "Consulta pedidos, localiza productos y gestiona tu turno desde el almacén.",
-                    style = MaterialTheme.typography.bodyLarge, color = Mist,
-                )
-                if (alert != null) InfoLine(alert, tint = Amber)
-                if (retrySession != null) {
-                    OutlinedButton(retrySession, modifier = Modifier.fillMaxWidth()) { Text("Recuperar sesión") }
+        Image(
+            painter = painterResource(R.drawable.vendia_brand_hero), contentDescription = stringResource(R.string.app_name),
+            modifier = Modifier.fillMaxWidth().aspectRatio(1.5f).clip(MaterialTheme.shapes.extraLarge),
+            contentScale = ContentScale.Fit,
+        )
+        Text("Tu tienda y tu almacén, en un solo lugar", style = MaterialTheme.typography.headlineSmall, color = Snow)
+        if (alert != null) InfoLine(alert, tint = Amber)
+        if (retrySession != null) {
+            OutlinedButton(retrySession, modifier = Modifier.fillMaxWidth()) { Text("Recuperar sesión") }
+        }
+        Panel(padding = 16.dp) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    IconTile(R.drawable.ic_cloud, if (connected) Emerald else Sky, 42.dp)
+                    if (connected) RowTitle("Servidor configurado", settings.server, Modifier.weight(1f))
+                    else RowTitle("Conecta tu tienda", "Usa tus cuentas, pedidos e inventario de Control360.", Modifier.weight(1f))
                 }
                 PrimaryButton(
-                    "Iniciar sesión", onLogin, Modifier.fillMaxWidth(),
-                    enabled = !form.busy, icon = R.drawable.ic_next,
+                    if (connected) "Iniciar sesión" else "Conectar servidor",
+                    if (connected) onLogin else onConfigure,
+                    Modifier.fillMaxWidth(), enabled = !form.busy,
+                    icon = if (connected) R.drawable.ic_next else R.drawable.ic_cloud,
                 )
-                OutlinedButton(onDemo, enabled = !form.busy, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                    Text("Explorar demostración")
-                }
+                if (connected) TextButton(onConfigure) { Text("Cambiar servidor") }
+            }
+        }
+        OutlinedButton(
+            { demoOptions = !demoOptions }, enabled = !form.busy, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+        ) { Text(if (demoOptions) "Ocultar demostración" else "Explorar demostración") }
+        AnimatedVisibility(demoOptions) { DemoRolePicker(form.busy, onDemo) }
+    }
+}
+
+@Composable
+private fun DemoRolePicker(busy: Boolean, onDemo: (Role) -> Unit) {
+    Panel {
+        Text("Elige un perfil de demostración", style = MaterialTheme.typography.titleMedium)
+        Text("Practica con datos de ejemplo en este dispositivo.", color = Mist)
+        Column {
+            Role.entries.forEach { role ->
+                TextButton({ onDemo(role) }, enabled = !busy) { Text(role.label) }
             }
         }
     }
@@ -104,10 +112,7 @@ internal fun LoginScreen(
 
     ScreenColumn(modifier) {
         VendiaLogo()
-        IllustratedHeader(
-            "Iniciar sesión", "Usa tu cuenta del sistema web.",
-            R.drawable.art_security, R.drawable.ic_lock, compact = true,
-        )
+        PageTitle("Iniciar sesión", "Usa tu cuenta de Control360.")
         if (notice != null && form.error == null) InfoLine(notice, tint = Amber)
         if (retrySession != null) {
             OutlinedButton(retrySession, enabled = !form.busy, modifier = Modifier.fillMaxWidth()) { Text("Recuperar sesión") }
@@ -167,12 +172,7 @@ internal fun LoginScreen(
         OutlinedButton(
             { demoOptions = !demoOptions }, enabled = !form.busy, modifier = Modifier.fillMaxWidth(),
         ) { Text("Probar con datos de ejemplo") }
-        AnimatedVisibility(demoOptions) {
-            Panel {
-                Text("Explora la demostración sin cuenta", style = MaterialTheme.typography.titleSmall)
-                Role.entries.forEach { role -> TextButton({ onDemo(role) }, enabled = !form.busy) { Text(role.label) } }
-            }
-        }
+        AnimatedVisibility(demoOptions) { DemoRolePicker(form.busy, onDemo) }
     }
 }
 
@@ -184,9 +184,9 @@ internal fun ServerScreen(
     modifier: Modifier = Modifier,
 ) {
     var url by rememberSaveable(settings.server) { mutableStateOf(settings.server) }
-    var ai by rememberSaveable(settings.assistantPath) { mutableStateOf(settings.assistantPath) }
     ScreenColumn(modifier) {
-        PageTitle("Conexión", "Escribe la dirección HTTPS de tu servidor.")
+        VendiaLogo()
+        PageTitle("Conectar servidor", "Introduce la dirección que te dio el administrador de tu tienda.")
         Panel {
             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 OutlinedTextField(
@@ -195,13 +195,11 @@ internal fun ServerScreen(
                     placeholder = { Text("https://servidor.tuempresa.com/") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
                 )
-                OutlinedTextField(
-                    ai, { ai = it.take(200) }, Modifier.fillMaxWidth(), singleLine = true,
-                    label = { Text("Ruta del asistente (opcional)") },
-                    supportingText = { Text("Ruta relativa del servicio de IA instalado en el mismo servidor.") },
-                )
+                Text("Escribe la dirección base HTTPS, sin /api/v1/.", color = Mist,
+                    style = MaterialTheme.typography.bodySmall)
                 if (form.error != null) InfoLine(form.error, R.drawable.ic_warning, Coral)
-                PrimaryButton("Guardar conexión", { onSave(url, ai) }, Modifier.fillMaxWidth(), url.isNotBlank(), form.busy)
+                PrimaryButton("Verificar y conectar", { onSave(url, settings.assistantPath) },
+                    Modifier.fillMaxWidth(), url.isNotBlank(), form.busy, R.drawable.ic_cloud)
             }
         }
         InfoLine("El celular debe poder acceder al servidor y confiar en su certificado HTTPS.", R.drawable.ic_lock)

@@ -39,6 +39,9 @@ class AssistantThrottle(UserRateThrottle):
     scope = "control360_assistant"
     rate = "8/min"
 
+    def allow_request(self, request, view):
+        return request.method != "POST" or super().allow_request(request, view)
+
 
 class Focus(serializers.Serializer):
     scope = serializers.ChoiceField(choices=["inventory", "orders", "warehouse"])
@@ -118,7 +121,7 @@ def _gemini_answer(model, key, content):
     ).strip()
 
 
-@api_view(["POST"])
+@api_view(["GET", "POST"])
 @authentication_classes([APISessionAuthentication])
 @permission_classes([IsAuthenticated])
 @parser_classes([JSONParser])
@@ -126,12 +129,17 @@ def _gemini_answer(model, key, content):
 def assistant(request):
     if role_for(request.user) not in {"admin", "seller", "warehouse"}:
         return Response({"detail": "Tu cuenta no tiene acceso a Vendia IA."}, status=403)
-    serializer = AssistantRequest(data=request.data)
-    serializer.is_valid(raise_exception=True)
     key = os.environ.get("CONTROL360_GEMINI_KEY", "").strip()
     model = os.environ.get("CONTROL360_GEMINI_MODEL", "gemini-2.5-flash").strip()
-    if not key or not re.fullmatch(r"gemini-[\w.-]{1,80}", model, re.ASCII):
-        return Response({"detail": "Gemini está pendiente de configuración en el servidor."}, status=424)
+    configured = bool(key and re.fullmatch(r"gemini-[\w.-]{1,80}", model, re.ASCII))
+    configuration_message = "Gemini está pendiente de configuración en el servidor."
+    if request.method == "GET":
+        return Response({"configured": configured, "detail": None if configured else configuration_message})
+    if not configured:
+        return Response({"detail": configuration_message}, status=424)
+
+    serializer = AssistantRequest(data=request.data)
+    serializer.is_valid(raise_exception=True)
 
     data = serializer.validated_data
     focus = data["focus"]

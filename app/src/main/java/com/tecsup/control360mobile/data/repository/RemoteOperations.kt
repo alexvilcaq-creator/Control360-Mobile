@@ -71,6 +71,14 @@ internal class RemoteOperations(
         return read { customers(query.trim().ifBlank { null }, page).toModel { Customer(it.id, it.name, it.document) } }
     }
 
+    override suspend fun createCustomer(input: CustomerInput): Customer {
+        checkOrderCreation()
+        return write {
+            createCustomer(CustomerInputDto(input.name.trim(), input.document.trim(), input.email.trim(), input.phone.trim()))
+                .let { Customer(it.id, it.name, it.document) }
+        }
+    }
+
     override suspend fun createOrder(submission: OrderSubmission): Order {
         checkOrderCreation()
         val input = OrderInputDto(submission.requestKey, submission.customerId, submission.lines.map {
@@ -100,9 +108,19 @@ internal class RemoteOperations(
         return write { (if (id == null) createWorker(body) else updateWorker(id, body)).staffProfile() }
     }
 
-    override suspend fun updateRole(id: Long, role: Role): StaffAccount {
+    override suspend fun saveAccount(id: Long?, input: StaffAccountInput): StaffAccount {
         checkAdmin()
-        return write { updateRole(id, RoleInputDto(role.code)).staffAccount() }
+        if (input.role == Role.ADMIN || id == session.account.id) {
+            throw OperationError("Solo puedes gestionar cuentas de Ventas o Almacén.", 403)
+        }
+        if (id != null && read { account(id).role } == Role.ADMIN.code) {
+            throw OperationError("La cuenta pertenece a Administración.", 403)
+        }
+        val body = StaffAccountInputDto(
+            input.username.trim(), input.firstName.trim(), input.lastName.trim(), input.email.trim(),
+            input.role.code, input.active, input.password,
+        )
+        return write { (if (id == null) createAccount(body) else updateAccount(id, body)).staffAccount() }
     }
 
     override suspend fun report(start: String, end: String): Read<Report> {
@@ -225,6 +243,21 @@ internal class RemoteOperations(
     override suspend fun recent(): List<Recent> =
         sessions.privateData(session) { cache.recent(session.scope) }
 
+    override suspend fun assistantAvailability(path: String): AssistantAvailability {
+        val route = assistantPath(path).ifBlank { DEFAULT_ASSISTANT_PATH }
+        return try {
+            read { assistantStatus(route) }.let { AssistantAvailability(it.configured, it.detail) }
+        } catch (error: OperationError) {
+            when (error.status) {
+                // Earlier Control360 extensions published a POST-only route.
+                405 -> AssistantAvailability(true)
+                404 -> AssistantAvailability(false, "La extensión de Vendia IA aún no está publicada en Django.")
+                424 -> AssistantAvailability(false, error.message)
+                else -> throw error
+            }
+        }
+    }
+
     override suspend fun ask(question: String, scope: AiScope, path: String): AssistantAnswer {
         val route = assistantPath(path).ifBlank { DEFAULT_ASSISTANT_PATH }
         val request = AssistantInputDto(question, AssistantFocusDto(scope.code, emptyList(), emptyList()))
@@ -302,4 +335,5 @@ internal class RemoteOperations(
 private fun WorkerDto.staffProfile() = StaffProfile(id, user, name, Role.fromCode(role), document, position, active)
 
 private fun StaffAccountDto.staffAccount() =
-    StaffAccount(id, username, "$firstName $lastName".trim().ifBlank { username }, Role.fromCode(role), active)
+    StaffAccount(id, username, "$firstName $lastName".trim().ifBlank { username }, Role.fromCode(role), active,
+        firstName, lastName, email)

@@ -4,6 +4,7 @@ import com.google.gson.Gson
 import com.tecsup.control360mobile.data.local.EncryptedCookies
 import com.tecsup.control360mobile.data.local.OperationsCache
 import com.tecsup.control360mobile.data.local.Preferences
+import com.tecsup.control360mobile.data.remote.CookiePersistence
 import com.tecsup.control360mobile.data.remote.DjangoClient
 import com.tecsup.control360mobile.data.remote.DjangoCookieJar
 import com.tecsup.control360mobile.data.remote.NetworkError
@@ -93,10 +94,24 @@ internal class SessionManager(
 
     suspend fun configure(server: String, aiPath: String) = auth.withLock {
         requireSignedOut()
-        val url = serverUrl(server).toString()
+        val url = serverUrl(server)
         val path = assistantPath(aiPath)
-        if (url != preferences.settings.first().server) clearPrivateData()
-        preferences.server(url, path)
+        val probe = DjangoClient(url, DjangoCookieJar(url, ConnectionProbeCookies), gson)
+        val token = withTimeoutOrNull(12_000L) {
+            try {
+                probe.read { csrf().csrfToken }
+            } catch (error: OperationError) {
+                val message = if (error.status == 404) {
+                    "Esa dirección no expone la API de Control360. Usa la dirección base del servidor."
+                } else {
+                    "No se pudo verificar Control360 en esa dirección. ${error.message.orEmpty()}"
+                }
+                throw OperationError(message, error.status, error)
+            }
+        }
+        if (token.isNullOrBlank()) throw OperationError("El servidor no respondió con una conexión válida de Control360.")
+        if (url.toString() != preferences.settings.first().server) clearPrivateData()
+        preferences.server(url.toString(), path)
         _access.value = Access.SignedOut()
     }
 
@@ -163,4 +178,9 @@ internal suspend fun <T> attempt(block: suspend () -> T): Result<T> = try {
     throw error
 } catch (error: Exception) {
     Result.failure(error)
+}
+
+private object ConnectionProbeCookies : CookiePersistence {
+    override fun load(origin: String): List<String> = emptyList()
+    override fun save(origin: String, cookies: List<String>) = Unit
 }

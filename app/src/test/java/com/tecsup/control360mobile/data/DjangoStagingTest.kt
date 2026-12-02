@@ -126,7 +126,26 @@ class DjangoStagingTest {
 
         val seller = client(MemoryCookies())
         assertEquals(Role.SELLER, seller.login("demo_seller", credentials.getValue("demo_seller")).role)
-        val customer = seller.read { customers(null, 1).results }.first()
+        val customer = seller.write {
+            createCustomer(CustomerInputDto("Cliente móvil de prueba", "MOV-${UUID.randomUUID().toString().take(24)}",
+                "compras@example.test", "5550100"))
+        }
+        assertTrue(seller.read { customers(customer.document, 1).results.any { it.id == customer.id } })
+        val availability = seller.read { assistantStatus(DEFAULT_ASSISTANT_PATH) }
+        assertFalse(availability.configured)
+        assertTrue(availability.detail.orEmpty().contains("Gemini"))
+        val password = "Vx#42-" + UUID.randomUUID()
+        val employee = StaffAccountInputDto(
+            "operario_${UUID.randomUUID().toString().take(12)}", "Persona", "Prueba",
+            "", "warehouse", true, password,
+        )
+        assertFailsWithStatus(403) { seller.write { createAccount(employee) } }
+        val employeeAccount = admin.write { createAccount(employee) }
+        val employeeSession = client(MemoryCookies())
+        assertEquals(Role.WAREHOUSE, employeeSession.login(employee.username, password).role)
+        val disabled = admin.write { updateAccount(employeeAccount.id, employee.copy(active = false, password = null)) }
+        assertFalse(disabled.active)
+        assertFailsWithStatus(401) { employeeSession.me() }
         val available = seller.read { products(null, null, "available", 1) }
         assertTrue(available.count > 0)
         val item = available.results.first { it.locationId != null && it.stock >= 1 }

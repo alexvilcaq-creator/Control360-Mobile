@@ -72,6 +72,11 @@ internal class DemoStore {
         DemoOrder(seller.role, assignee?.id, order)
     }.toMutableList()
 
+    val customers = orders.map { it.value.customer }.distinct()
+        .mapIndexed { index, name -> Customer(index + 1L, name, "DEMO-${index + 1}") }.toMutableList()
+    private val submissions = mutableMapOf<Pair<Role, String>, Pair<OrderSubmission, Long>>()
+    private val reservations = mutableSetOf<Long>()
+
     val payments = orders.filter { it.value.status == OrderStatus.DELIVERED }.mapIndexed { index, entry ->
         val order = entry.value
         order.id to Payment(
@@ -141,6 +146,50 @@ internal class DemoStore {
         notices.add(0, DemoNotice(recipients, Notice(id, kind, message, orderId, null, now().toString(), null)))
     }
 
+    fun placeOrder(actor: Account, submission: OrderSubmission): DemoOrder {
+        val key = actor.role to submission.requestKey
+        submissions[key]?.let { (previous, id) ->
+            if (previous != submission) throw OperationError("La solicitud corresponde a otro pedido.", 409)
+            return orders.first { it.value.id == id }
+        }
+        val customer = customers.find { it.id == submission.customerId } ?: throw OperationError("El cliente de ejemplo no existe.", 404)
+        val quantities = submission.lines.associate { it.productId to it.quantity }
+        if (quantities.size !in 1..30 || quantities.size != submission.lines.size) {
+            throw OperationError("Agrega hasta 30 productos diferentes.")
+        }
+        val selected = products.filter { it.id in quantities }
+        if (selected.size != quantities.size || selected.any { !it.active || quantities.getValue(it.id) !in 1..minOf(it.stock, 99_999) }) {
+            throw OperationError("Hay productos sin existencias suficientes.", 409)
+        }
+        val id = (orders.maxOfOrNull { it.value.id } ?: 0) + 1
+        val stamped = now().toString()
+        val lines = selected.map { product ->
+            OrderItem(product.id, product.sku, product.name, quantities.getValue(product.id), product.location,
+                locations.find { it.id == product.locationId })
+        }
+        val total = selected.sumOf { it.price.toBigDecimal() * quantities.getValue(it.id).toBigDecimal() }
+        val order = Order(id, customer.name, actor.name, null, OrderStatus.PENDING, total.toPlainString(),
+            stamped, stamped, items = lines,
+            history = listOf(OrderEvent(id * 100, OrderStatus.PENDING, actor.name, null, stamped)))
+        val entry = DemoOrder(actor.role, null, order)
+        products.replaceAll { product ->
+            quantities[product.id]?.let { product.copy(stock = product.stock - it, updated = stamped) } ?: product
+        }
+        orders.add(0, entry)
+        submissions[key] = submission to id
+        reservations.add(id)
+        notify(setOf(Role.ADMIN, Role.WAREHOUSE), "new_order", "${order.code} está pendiente de preparación.", id)
+        return entry
+    }
+
+    fun releaseReservation(order: Order, stamped: String) {
+        if (!reservations.remove(order.id)) return
+        val amounts = order.items.associate { it.productId to it.quantity }
+        products.replaceAll { product ->
+            amounts[product.id]?.let { product.copy(stock = product.stock + it, updated = stamped) } ?: product
+        }
+    }
+
     private fun sample(
         id: Long, sku: String, name: String, stock: Int, min: Int, category: String,
         categoryId: Long, location: String, price: String, barcode: String,
@@ -189,6 +238,7 @@ internal class DemoOperations(
             }.takeIf { role.canUseIncidents },
             assigned = visible.count { it.value.status in setOf(OrderStatus.ACCEPTED, OrderStatus.PREPARING) }
                 .takeIf { role == Role.WAREHOUSE },
+            availableProducts = store.products.count { it.active && it.stock > 0 }.takeIf { role == Role.SELLER },
         ))
     }
 
@@ -227,6 +277,7 @@ internal class DemoOperations(
         ))
         store.orders[store.orders.indexOf(entry)] = updated
         if (action == OrderAction.CANCEL) {
+            store.releaseReservation(order, stamped)
             store.payments[id]?.takeIf(Payment::isPaid)?.let { store.payments[id] = it.copy(status = "voided", voidReason = "Pedido cancelado: $note") }
         }
         val recipients = setOfNotNull(Role.ADMIN, entry.seller, Role.WAREHOUSE.takeIf { assigneeId == store.warehouseWorker.id })
@@ -437,15 +488,43 @@ internal class DemoOperations(
     override suspend fun recent(): List<Recent> =
         sessions.privateData(session) { cache.recent(session.scope) }
 
-    override suspend fun customers(query: String, page: Int): Page<Customer> = serverRequired()
-    override suspend fun createOrder(submission: OrderSubmission): Order = serverRequired()
+    override suspend fun customers(query: String, page: Int): Page<Customer> = local {
+        requireOrderAccess()
+        val term = query.key()
+        store.customers.filter { it.name.key().contains(term) || it.document.key().contains(term) }.page(page)
+    }
+
+    override suspend fun createCustomer(input: CustomerInput): Customer = local {
+        requireOrderAccess()
+        // The practice workspace does not retain contact details or real documents.
+        val name = input.name.trim()
+        val document = input.document.trim()
+        if (name.isBlank() || document.isBlank()) throw OperationError("Escribe un nombre y un documento de ejemplo.")
+        if (store.customers.any { it.document.equals(document, ignoreCase = true) }) {
+            throw OperationError("Ese documento de ejemplo ya está registrado.", 409)
+        }
+        val id = (store.customers.maxOfOrNull { it.id } ?: 0) + 1
+        Customer(id, name, document).also(store.customers::add)
+    }
+
+    override suspend fun createOrder(submission: OrderSubmission): Order = local {
+        requireOrderAccess()
+        forRole(store.placeOrder(session.account, submission))
+    }
+
+    private fun requireOrderAccess() {
+        if (!role.canCreateOrders) throw OperationError("Tu rol no permite registrar pedidos.", 403)
+    }
     override suspend fun staff(): StaffDirectory = serverRequired()
     override suspend fun saveWorker(id: Long?, input: StaffInput): StaffProfile = serverRequired()
-    override suspend fun updateRole(id: Long, role: Role): StaffAccount = serverRequired()
+    override suspend fun saveAccount(id: Long?, input: StaffAccountInput): StaffAccount = serverRequired()
     override suspend fun saveProduct(id: Long?, input: ProductInput): Product = serverRequired()
     override suspend fun report(start: String, end: String): Read<Report> = serverRequired()
 
     private fun serverRequired(): Nothing = throw OperationError("Inicia sesión en el servidor para realizar esta operación.")
+
+    override suspend fun assistantAvailability(path: String): AssistantAvailability =
+        AssistantAvailability(false, "Disponible con una cuenta conectada.")
 
     override suspend fun ask(question: String, scope: AiScope, path: String): AssistantAnswer =
         throw AssistantNotConfigured()

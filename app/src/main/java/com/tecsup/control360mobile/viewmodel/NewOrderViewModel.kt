@@ -37,6 +37,8 @@ internal data class OrderDraft(
 internal data class NewOrderUi(
     val draft: OrderDraft,
     val sending: Boolean = false,
+    val savingCustomer: Boolean = false,
+    val customerError: String? = null,
     val error: String? = null,
     val createdId: Long? = null,
 )
@@ -51,6 +53,27 @@ internal class NewOrderViewModel(
     val state = _state.asStateFlow()
 
     fun customer(customer: Customer) = edit { it.copy(customer = customer.copy(document = "")) }
+
+    fun clearCustomerError() {
+        _state.value = _state.value.copy(customerError = null)
+    }
+
+    fun saveCustomer(input: CustomerInput) {
+        val current = _state.value
+        if (current.savingCustomer || current.sending || current.draft.requestKey != null || current.createdId != null) return
+        _state.value = current.copy(savingCustomer = true, customerError = null)
+        viewModelScope.launch {
+            attempt { repository.createCustomer(input) }.fold(
+                onSuccess = { customer ->
+                    _state.value = _state.value.copy(savingCustomer = false)
+                    this@NewOrderViewModel.customer(customer)
+                },
+                onFailure = { error ->
+                    _state.value = _state.value.copy(savingCustomer = false, customerError = error.toUiMessage())
+                },
+            )
+        }
+    }
 
     fun add(product: Product) = edit { draft ->
         if (!product.active || product.stock < 1 || draft.lines.size >= 30 ||
@@ -75,7 +98,7 @@ internal class NewOrderViewModel(
     fun submit() {
         val current = _state.value
         val draft = current.draft
-        if (current.sending || current.createdId != null || !draft.valid) return
+        if (current.sending || current.savingCustomer || current.createdId != null || !draft.valid) return
         val key = draft.requestKey ?: UUID.randomUUID().toString()
         val submitted = draft.copy(requestKey = key)
         store(submitted)

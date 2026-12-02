@@ -2,12 +2,15 @@ package com.tecsup.control360mobile.ui.screens
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tecsup.control360mobile.R
@@ -78,23 +81,41 @@ private fun ProductForm(data: ProductEditorData, busy: Boolean, allowSave: Boole
 }
 
 @Composable
-internal fun StaffScreen(model: StaffViewModel, currentAccount: Long, attendance: () -> Unit) {
+internal fun StaffScreen(model: StaffViewModel, attendance: () -> Unit) {
     val state by model.detail.collectAsStateWithLifecycle()
     var profileEditor by rememberSaveable { mutableStateOf<Long?>(null) }
-    var roleEditor by rememberSaveable { mutableStateOf<Long?>(null) }
+    var accountEditor by rememberSaveable { mutableStateOf<Long?>(null) }
+    var accountSubmitted by remember { mutableStateOf(false) }
     val data = (state.content as? Content.Ready)?.data
     val profiles = data?.profiles.orEmpty()
     val linked = profiles.map { it.userId }.toSet()
-    val accounts = data?.accounts.orEmpty()
+    val accounts = data?.accounts.orEmpty().filter { it.role != Role.ADMIN }
+    LaunchedEffect(state.feedback, state.busy) {
+        if (accountSubmitted && !state.busy && state.feedback == "Cuenta guardada.") {
+            accountEditor = null
+            accountSubmitted = false
+        }
+    }
     ScreenList {
         item {
-            PageTitle("Trabajadores y roles", "Gestiona fichas y cuentas de personal.")
+            PageTitle("Personal", "Cuentas de Ventas y Almacén")
             OutlinedButton(attendance) { Text("Consultar asistencias") }
             state.feedback?.let { InfoLine(it, R.drawable.ic_check, Emerald) }
-            state.error?.let { InfoLine(it, R.drawable.ic_warning, Amber) }
+            if (accountEditor == null) state.error?.let { InfoLine(it, R.drawable.ic_warning, Amber) }
         }
         if (data == null) item { ContentPanel(state.content, model::refresh) { _, _ -> } }
         else {
+            item {
+                PrimaryButton("Crear cuenta", { accountEditor = 0 }, Modifier.fillMaxWidth(),
+                    enabled = !state.busy, icon = R.drawable.ic_person)
+            }
+            items(accounts, key = { "account-${it.id}" }) { account ->
+                Panel {
+                    RowTitle(account.name, "${account.username} · ${account.role.label}")
+                    Tag(if (account.active) "Activa" else "Inactiva", if (account.active) Emerald else Mist)
+                    TextButton({ accountEditor = account.id }, enabled = !state.busy) { Text("Editar cuenta") }
+                }
+            }
             item {
                 SectionHeading("Fichas de trabajadores", "Vincular cuenta") { profileEditor = 0 }
                 if (profiles.isEmpty()) Text("Aún no hay trabajadores registrados.")
@@ -105,50 +126,85 @@ internal fun StaffScreen(model: StaffViewModel, currentAccount: Long, attendance
                     Text(if (profile.active) "Activo" else "Inactivo", color = Mist)
                 }
             }
-            item { SectionHeading("Cuentas y roles") }
-            items(accounts, key = { "account-${it.id}" }) { account ->
-                val canEdit = account.id != currentAccount && account.id !in linked
-                Panel {
-                    RowTitle(account.name, "${account.username} · ${account.role.label}")
-                    if (canEdit) TextButton({ roleEditor = account.id }, enabled = !state.busy) { Text("Cambiar rol") }
-                    else if (account.id in linked) Text("Rol vinculado a una ficha laboral", color = Mist)
-                }
-            }
         }
     }
     profileEditor?.let { id ->
         val profile = profiles.find { it.id == id }
-        WorkerEditor(
-            profile, accounts.filter { it.id !in linked && it.role != Role.ADMIN },
-            { profileEditor = null },
-        ) { input ->
+        WorkerEditor(profile, accounts.filter { it.id !in linked }, { profileEditor = null }) { input ->
             profileEditor = null
             model.saveWorker(profile?.id, input)
         }
     }
-    accounts.find { it.id == roleEditor }?.let { account ->
-        var role by remember(account.id) { mutableStateOf(account.role) }
-        AlertDialog(
-            onDismissRequest = { roleEditor = null },
-            title = { Text("Cambiar rol de ${account.name}") },
-            text = {
-                Column {
-                    Role.entries.forEach { candidate ->
-                        TextButton({ role = candidate }) {
-                            Text(if (candidate == role) "${candidate.label} · Seleccionado" else candidate.label)
+    accountEditor?.let { id ->
+        val account = accounts.find { it.id == id }
+        if (data != null && (id == 0L || account != null)) {
+            StaffAccountEditor(
+                account, id in linked, state.busy, state.error.takeIf { accountSubmitted },
+                { if (!state.busy) { accountEditor = null; accountSubmitted = false } },
+            ) { input ->
+                accountSubmitted = true
+                model.saveAccount(account?.id, input)
+            }
+        }
+    }
+}
+
+@Composable
+private fun StaffAccountEditor(
+    account: StaffAccount?, linked: Boolean, busy: Boolean, error: String?,
+    close: () -> Unit, save: (StaffAccountInput) -> Unit,
+) {
+    var username by rememberSaveable(account?.id) { mutableStateOf(account?.username.orEmpty()) }
+    var firstName by rememberSaveable(account?.id) { mutableStateOf(account?.firstName.orEmpty()) }
+    var lastName by rememberSaveable(account?.id) { mutableStateOf(account?.lastName.orEmpty()) }
+    var email by rememberSaveable(account?.id) { mutableStateOf(account?.email.orEmpty()) }
+    var role by rememberSaveable(account?.id) { mutableStateOf(account?.role ?: Role.SELLER) }
+    var password by remember(account?.id) { mutableStateOf("") }
+    var active by rememberSaveable(account?.id) { mutableStateOf(account?.active ?: true) }
+    AlertDialog(
+        onDismissRequest = close,
+        title = { Text(if (account == null) "Crear cuenta" else "Editar cuenta") },
+        text = {
+            Column(
+                Modifier.heightIn(max = 390.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(9.dp),
+            ) {
+                AdminField("Usuario", username, 150) { username = it }
+                AdminField("Nombres", firstName, 150) { firstName = it }
+                AdminField("Apellidos", lastName, 150) { lastName = it }
+                AdminField("Correo (opcional)", email, 254) { email = it }
+                if (linked) {
+                    Text("${role.label}. El rol está vinculado a una ficha laboral.", color = Mist)
+                } else {
+                    FilterRow {
+                        listOf(Role.SELLER, Role.WAREHOUSE).forEach { candidate ->
+                            SelectFilter(candidate.label, candidate == role) { role = candidate }
                         }
                     }
                 }
-            },
-            confirmButton = {
-                TextButton({
-                    roleEditor = null
-                    model.updateRole(account, role)
-                }, enabled = role != account.role && !state.busy) { Text("Guardar rol") }
-            },
-            dismissButton = { TextButton({ roleEditor = null }) { Text("Cancelar") } },
-        )
-    }
+                OutlinedTextField(
+                    password, { password = it.take(4096) }, Modifier.fillMaxWidth(), singleLine = true,
+                    enabled = !busy, visualTransformation = PasswordVisualTransformation(),
+                    label = { Text(if (account == null) "Contraseña inicial" else "Nueva contraseña (opcional)") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                )
+                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    Switch(active, { active = it }, enabled = !busy)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Cuenta activa")
+                }
+                error?.let { InfoLine(it, R.drawable.ic_warning, Amber) }
+            }
+        },
+        confirmButton = {
+            TextButton({
+                save(StaffAccountInput(username, firstName, lastName, email, role, active, password.ifEmpty { null }))
+            }, enabled = !busy && username.isNotBlank() && (account != null || password.isNotEmpty())) {
+                Text(if (busy) "Guardando…" else "Guardar cuenta")
+            }
+        },
+        dismissButton = { TextButton(close, enabled = !busy) { Text("Cancelar") } },
+    )
 }
 
 @Composable

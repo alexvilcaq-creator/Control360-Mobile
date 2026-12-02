@@ -37,7 +37,8 @@ Ejecuta `python manage.py test test_mobile_extensions` desde el backend desechab
 
 | Pasos | Resultado esperado |
 | --- | --- |
-| Abre **Explorar demostración** y visita pedidos. | Se muestra el rol Almacén y la app identifica los datos de ejemplo. |
+| Abre **Explorar demostración** y elige **Almacén**. | Se abre su panel con la cola de preparación y el plano. |
+| Elige **Ventas**, abre **Nuevo pedido**, registra un cliente de ejemplo y agrega un producto por SKU. | Puedes enviar el pedido y consultarlo desde **Preparación** al cambiar al perfil de Almacén. |
 | Entra en **Preparación → Mis asignados**. Reporta una incidencia desde la ficha de un producto. | Aparecen los pedidos asignados a tu cuenta y el reporte se muestra en **Mis incidencias**. |
 | Elige Ventas en **Probar con datos de ejemplo**. Abre `PED-1080` y registra un cobro de ejemplo. | Puedes confirmar la entrega y consultar el pago en **Cobros**. |
 | Cambia a Administración y abre **Historial de cobros** o **Revisar incidencias**. | Puedes anular un cobro con motivo o revisar el reporte de Almacén. |
@@ -53,14 +54,14 @@ Ejecuta `python manage.py test test_mobile_extensions` desde el backend desechab
 
 ## Flujo entre cuentas de Django
 
-1. Con una cuenta de **Ventas**, abre **Nuevo pedido**. Elige un cliente existente, busca por nombre o SKU, agrega un producto con existencias y confirma **Enviar al almacén**. Guarda el código y verifica **Pendiente** en **Mis pedidos**.
+1. Con una cuenta de **Ventas**, abre **Nuevo pedido**. Elige un cliente existente o regístralo con nombre y documento. Busca por nombre o SKU, agrega un producto con existencias y confirma **Enviar al almacén**. Guarda el código y verifica **Pendiente** en **Mis pedidos**.
 2. Con una cuenta de **Almacén** vinculada a un trabajador activo, abre **Preparación** y busca ese código. Acepta el pedido, búscalo en **Mis asignados** y abre una línea en el plano del almacén. Confirma **Iniciar preparación** y **Marcar como listo**.
 3. Vuelve a **Mis pedidos** en Ventas y a **Pedidos** en Administración. Actualiza la ficha y comprueba que el mismo pedido figura como **Listo**.
-4. Con **Administración**, registra y edita un producto en **Inventario**, verifica **Personal → Trabajadores y roles** y abre **Reportes** para consultar tardanzas y alertas de stock. Django solo permite cambiar los roles de cuentas editables sin ficha laboral.
+4. Con **Administración**, registra y edita un producto en **Inventario**, crea y edita una cuenta de Ventas o Almacén en **Gestionar cuentas** y abre **Reportes** para consultar tardanzas y alertas de stock. Django solo permite cambiar los roles de cuentas editables sin ficha laboral.
 
 ## Alcance de la verificación en la nube
 
 - Gradle compiló los APK de depuración e instrumentación con JDK 25 y Android SDK 37. Lint terminó sin errores.
-- Las 14 pruebas JVM incluyeron Retrofit contra Django local por HTTPS. Se verificó la creación del pedido, el reintento con una sola reserva de stock, la notificación en la bandeja de Almacén, las transiciones y la visibilidad del mismo estado para los tres roles.
-- Pasaron 32 pruebas de Django con MySQL 8.4, incluidas las de concurrencia y las que comprueban el contexto de reposición enviado a Gemini. Las pruebas del proveedor usan respuestas controladas.
-- Las vistas previas de Compose verificaron los paneles y las pestañas por rol. La ejecución de la suite instrumentada, la entrega de avisos push y una respuesta de Gemini con una clave real requieren sus respectivos dispositivos y servicios.
+- Las 15 pruebas JVM incluyeron Retrofit contra Django local por HTTPS. Se verificó la creación del pedido, el reintento con una sola reserva de stock, el registro de clientes, la creación y desactivación de cuentas, la notificación en la bandeja de Almacén, las transiciones y la visibilidad del mismo estado para los tres roles.
+- Pasaron 33 pruebas de Django con MySQL 8.4, incluidas las de concurrencia y las que comprueban el contexto de reposición enviado a Gemini. Las pruebas del proveedor usan respuestas controladas.
+- Las vistas previas de Compose verificaron el nuevo inicio y la pantalla de conexión. La ejecución de la suite instrumentada, la entrega de avisos push y una respuesta de Gemini con una clave real requieren sus respectivos dispositivos y servicios.

@@ -40,6 +40,7 @@ internal fun AssistantScreen(
         AiScope.WAREHOUSE -> "Resume la situación del almacén."
     }
 
+    LaunchedEffect(path, demo) { if (!demo) viewModel.check(path) }
     LaunchedEffect(state.messages.size, state.waiting, state.error) {
         val last = list.layoutInfo.totalItemsCount - 1
         if (state.messages.isNotEmpty() && last >= 0) list.animateScrollToItem(last)
@@ -59,10 +60,24 @@ internal fun AssistantScreen(
             if (demo) {
                 StatePanel(
                     "Disponible con una cuenta conectada",
-                    "Inicia sesión en el servidor de tu tienda para consultar sus pedidos o existencias.",
+                    "Conecta tu servidor e inicia sesión para consultar sus pedidos e inventario. El administrador del servidor habilita Gemini.",
                     R.drawable.ic_ai,
                 )
+            } else if (state.availability?.ready == false) {
+                val detail = state.availability?.message ?: "Gemini está pendiente de configuración en el servidor."
+                StatePanel("Activa Vendia IA", detail, R.drawable.ic_ai, Sky, "Ajustes de la ruta", configure)
+                Text("En Django, publica api/v1/mobile/assistant/ y guarda CONTROL360_GEMINI_KEY como secreto del servidor.",
+                    style = MaterialTheme.typography.bodySmall, color = Mist)
+                OutlinedButton({ viewModel.check(path) }) { Text("Comprobar de nuevo") }
             } else {
+                if (state.checking) {
+                    LinearProgressIndicator(Modifier.fillMaxWidth())
+                    Text("Comprobando Vendia IA…", style = MaterialTheme.typography.bodySmall, color = Mist)
+                }
+                state.checkError?.let { message ->
+                    InfoLine(message, R.drawable.ic_warning, Amber)
+                    TextButton({ viewModel.check(path) }) { Text("Volver a comprobar") }
+                }
                 FilterRow {
                     AiScope.entries.forEach { scope ->
                         SelectFilter(scope.label, scope == state.scope) { viewModel.scope(scope) }
@@ -122,13 +137,13 @@ internal fun AssistantScreen(
                 OutlinedTextField(
                     question, { question = it.take(600) }, Modifier.fillMaxWidth(),
                     label = { Text("Pregunta sobre tus operaciones") }, maxLines = 3,
-                    enabled = !state.waiting,
+                    enabled = !state.waiting && !state.checking,
                     trailingIcon = {
                         IconButton(
                             {
                                 viewModel.send(question, path)
                                 question = ""
-                            }, enabled = question.isNotBlank() && !state.waiting,
+                            }, enabled = question.isNotBlank() && !state.waiting && !state.checking,
                         ) { Glyph(R.drawable.ic_send, "Enviar pregunta", tint = Emerald) }
                     },
                 )

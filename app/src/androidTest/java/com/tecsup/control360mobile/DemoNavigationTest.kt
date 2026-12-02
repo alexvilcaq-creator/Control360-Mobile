@@ -44,10 +44,7 @@ class DemoNavigationTest {
 
     @Test
     fun warehousePreparesAssignedOrdersAndReportsAnIncident() {
-        waitFor("Usuario o correo")
-        compose.onNodeWithText("Vendia").assertIsDisplayed()
-        back()
-        clickInColumn("Explorar demostración")
+        enterDemo("Almacén")
         waitFor("Panel de almacén")
         compose.onNodeWithText("Vendia").assertIsDisplayed()
         compose.onNodeWithText("Hola,", substring = true).assertDoesNotExist()
@@ -108,7 +105,10 @@ class DemoNavigationTest {
         waitFor("Panel de administración")
         compose.onNodeWithText("Mi jornada").assertDoesNotExist()
         click("Personal")
+        waitFor("Cuentas de Ventas y Almacén")
+        clickInColumn("Consultar asistencias de ejemplo")
         waitFor("Asistencia del personal")
+        back()
         compose.onNodeWithText("Solicitar entrada").assertDoesNotExist()
         click("Inicio")
         clickInColumn("Historial de cobros")
@@ -179,9 +179,27 @@ class DemoNavigationTest {
         }
     }
 
+    @Test
+    fun sellerSendsAnOrderInThePracticeWorkspace() {
+        enterDemo("Ventas")
+        clickInColumn("Nuevo pedido")
+        val list = compose.onNode(hasScrollToIndexAction())
+        waitFor("Mercado Central")
+        list.performScrollToNode(hasText("Mercado Central"))
+        click("Mercado Central")
+        list.performScrollToNode(hasText("Producto, SKU o código"))
+        compose.onNode(hasSetTextAction() and hasText("Producto, SKU o código")).performTextInput("ABA-001")
+        waitFor("Agregar al pedido")
+        list.performScrollToNode(hasText("Agregar al pedido"))
+        click("Agregar al pedido")
+        click("Enviar al almacén")
+        click("Enviar")
+        waitFor("Pedido enviado")
+    }
+
     private fun enterDemo(role: String) {
-        waitFor("Usuario o correo")
-        clickInColumn("Probar con datos de ejemplo")
+        waitFor("Explorar demostración")
+        clickInColumn("Explorar demostración")
         clickInColumn(role)
     }
 

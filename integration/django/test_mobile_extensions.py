@@ -51,6 +51,16 @@ class MobileExtensionsTest(TestCase):
             response = self.client.post(self.assistant, self.assistant_input(), format="json", secure=True)
         self.assertEqual(response.status_code, 424)
 
+    def test_status_requires_session_and_keeps_the_key_private(self):
+        self.assertEqual(self.client.get(self.assistant, secure=True).status_code, 401)
+        self.client.force_authenticate(self.seller)
+        with patch.dict(os.environ, {"CONTROL360_GEMINI_KEY": ""}):
+            self.assertFalse(self.client.get(self.assistant, secure=True).data["configured"])
+        with patch.dict(os.environ, {"CONTROL360_GEMINI_KEY": "test-provider-key"}):
+            response = self.client.get(self.assistant, secure=True)
+        self.assertEqual(response.data, {"configured": True, "detail": None})
+        self.assertNotContains(response, "test-provider-key")
+
     def test_restricts_context_to_the_account_and_excludes_customer_identity(self):
         self.client.force_authenticate(self.seller)
         with (

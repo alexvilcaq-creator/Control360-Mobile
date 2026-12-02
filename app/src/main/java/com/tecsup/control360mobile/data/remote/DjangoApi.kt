@@ -42,6 +42,9 @@ internal interface DjangoApi {
     @POST(API + "orders/")
     suspend fun createOrder(@Body input: OrderInputDto): OrderDto
 
+    @POST(API + "customers/")
+    suspend fun createCustomer(@Body input: CustomerInputDto): CustomerDto
+
     @GET(API + "customers/")
     suspend fun customers(@Query("search") search: String?, @Query("page") page: Int): PageDto<CustomerDto>
 
@@ -69,8 +72,14 @@ internal interface DjangoApi {
     @GET(API + "accounts/")
     suspend fun accounts(@Query("page") page: Int): PageDto<StaffAccountDto>
 
+    @GET(API + "accounts/{id}/")
+    suspend fun account(@Path("id") id: Long): StaffAccountDto
+
+    @POST(API + "accounts/")
+    suspend fun createAccount(@Body input: StaffAccountInputDto): StaffAccountDto
+
     @PATCH(API + "accounts/{id}/")
-    suspend fun updateRole(@Path("id") id: Long, @Body input: RoleInputDto): StaffAccountDto
+    suspend fun updateAccount(@Path("id") id: Long, @Body input: StaffAccountInputDto): StaffAccountDto
 
     @POST(API + "workers/")
     suspend fun createWorker(@Body input: StaffInputDto): WorkerDto
@@ -146,6 +155,9 @@ internal interface DjangoApi {
 
     @POST
     suspend fun pushDevice(@Url path: String, @Body request: PushDeviceDto)
+
+    @GET
+    suspend fun assistantStatus(@Url path: String): AssistantStatusDto
 
     @POST
     suspend fun ask(@Url path: String, @Body request: AssistantInputDto): AssistantDto
@@ -250,6 +262,7 @@ internal data class OrderInputDto(
     val items: List<OrderLineDto>,
 )
 internal data class OrderLineDto(val product: Long, val quantity: Int)
+internal data class CustomerInputDto(val name: String, val document: String, val email: String, val phone: String)
 internal data class CustomerDto(val id: Long, val name: String, val document: String)
 internal data class WorkerDto(
     val id: Long,
@@ -262,12 +275,21 @@ internal data class WorkerDto(
 )
 
 internal data class StaffInputDto(val user: Long, val document: String, val position: String)
-internal data class RoleInputDto(val role: String)
+internal data class StaffAccountInputDto(
+    val username: String,
+    @SerializedName("first_name") val firstName: String,
+    @SerializedName("last_name") val lastName: String,
+    val email: String,
+    val role: String,
+    @SerializedName("is_active") val active: Boolean,
+    val password: String?,
+)
 internal data class StaffAccountDto(
     val id: Long,
     val username: String,
     @SerializedName("first_name") val firstName: String,
     @SerializedName("last_name") val lastName: String,
+    val email: String,
     val role: String,
     @SerializedName("is_active") val active: Boolean,
 )
@@ -389,6 +411,7 @@ internal data class AssistantFocusDto(
     @SerializedName("product_ids") val productIds: List<Long>,
 )
 
+internal data class AssistantStatusDto(val configured: Boolean, val detail: String?)
 internal data class AssistantDto(val answer: String?, val model: String?)
 
 internal data class PushDeviceDto(val token: String, val enabled: Boolean)
