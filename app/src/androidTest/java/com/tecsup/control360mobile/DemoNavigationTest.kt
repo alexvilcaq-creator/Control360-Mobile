@@ -104,6 +104,10 @@ class DemoNavigationTest {
         enterDemo("Administración")
         waitFor("Panel de administración")
         compose.onNodeWithText("Mi jornada").assertDoesNotExist()
+        compose.onNodeWithText("Añadir pedido").assertDoesNotExist()
+        click("Pedidos")
+        waitFor("Gestión de pedidos")
+        compose.onNode(hasText("Añadir pedido") or hasText("Nuevo pedido")).assertDoesNotExist()
         click("Personal")
         waitFor("Cuentas de Ventas y Almacén")
         clickInColumn("Consultar asistencias de ejemplo")
@@ -182,7 +186,14 @@ class DemoNavigationTest {
 
     @Test
     fun sellerSendsAnOrderInThePracticeWorkspace() {
-        waitFor("Probar como vendedor")
+        waitFor("Sigue cada pedido")
+        compose.onNodeWithText("Pedidos").assertIsSelected()
+        click("Inventario")
+        waitFor("Consulta existencias")
+        compose.onNodeWithText("Inventario").assertIsSelected()
+        click("Mapa")
+        waitFor("Ubica tus productos")
+        compose.onNodeWithText("Mapa").assertIsSelected()
         clickInColumn("Probar como vendedor")
         waitFor("Panel de ventas")
         compose.onNodeWithText("Añadir pedido").assertIsDisplayed()

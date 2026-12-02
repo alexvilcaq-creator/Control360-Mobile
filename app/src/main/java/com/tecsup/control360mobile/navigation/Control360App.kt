@@ -280,7 +280,12 @@ private fun OperationsNavigation(
                 )
             }
             orderLists(repository, role, createOrder) { nav.navigate(Route.order(it)) }
-            if (createOrder != null) composable(Route.NEW_ORDER) {
+            composable(Route.NEW_ORDER) {
+                // Older versions saved this destination in the administrator's back stack.
+                if (!role.canCreateOrders) {
+                    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { nav.popBackStack() }
+                    return@composable
+                }
                 val order: NewOrderViewModel = viewModel { NewOrderViewModel(repository, createSavedStateHandle()) }
                 val customers: OrderCustomersViewModel = viewModel { OrderCustomersViewModel(repository) }
                 val products: OrderProductsViewModel = viewModel { OrderProductsViewModel(repository) }

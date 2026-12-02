@@ -23,7 +23,7 @@ Se revisó el repositorio web [Control360](https://github.com/alexvilcaq-creator
 4. En el inicio de Vendia abre **Conectar servidor**. Escribe la base HTTPS —por ejemplo `https://control360.tuempresa.com/`— sin agregar `api/v1/`. Si el despliegue usa un prefijo, inclúyelo en la base. **Verificar y conectar** consulta `auth/csrf/` antes de guardar y abre el inicio de sesión cuando Django responde.
 5. Inicia sesión con un usuario real del sistema. Desde **Administración → Gestionar cuentas** puedes crear accesos de Ventas y Almacén, editar datos y activar o desactivar cuentas. En **Vincular cuenta** puedes crear la ficha laboral. Para solicitar entrada y salida, la cuenta de ventas o almacén necesita un trabajador vinculado con turno asignado.
 
-Django reserva el stock y guarda el pedido pendiente cuando recibe `POST orders/`. Usa la clave de solicitud para reconocer reintentos del mismo cliente y las mismas cantidades. La cola de Almacén y los estados de Ventas y Administración se consultan en el mismo servidor. Cuando Django devuelve un conflicto, actualiza la pantalla antes de continuar.
+En Vendia, solo el perfil de Ventas puede usar **Añadir pedido**. Django reserva el stock y guarda el pedido pendiente cuando recibe `POST orders/`. Usa la clave de solicitud para reconocer reintentos del mismo cliente y las mismas cantidades. La cola de Almacén y los estados de Ventas y Administración se consultan en el mismo servidor. Cuando Django devuelve un conflicto, actualiza la pantalla antes de continuar.
 
 ## Vendia IA con Gemini
 
@@ -37,9 +37,15 @@ El backend web revisado admite las operaciones anteriores. Para IA instala la ex
    urlpatterns += [path("api/v1/mobile/assistant/", assistant)]
    ```
 
-2. Configura `CONTROL360_GEMINI_KEY` como secreto del proceso Django. El modelo predeterminado es `gemini-2.5-flash`. Si tu proyecto de Gemini utiliza otro modelo compatible, configura `CONTROL360_GEMINI_MODEL`. Permite que Django alcance `generativelanguage.googleapis.com` por HTTPS.
-3. Inicia sesión en Vendia con una cuenta de Django y abre **Vendia IA**. La app usa `api/v1/mobile/assistant/` y la misma sesión de Django. Si registraste otra ruta, guárdala en **Perfil → Ajustes → Vendia IA**.
-4. Pregunta qué productos necesitan reposición y compara la respuesta con la sección **Inventario → Stock bajo**. El servicio devuelve el nombre del modelo y la respuesta del proveedor.
+2. Guarda la clave como secreto `CONTROL360_GEMINI_KEY` en el servicio que ejecuta Django. En una instalación local, añade la variable al archivo privado `.env` en la raíz del proyecto web `Control360`, junto a `backend`. Sustituye el marcador del ejemplo por una clave nueva y reinicia Django. Si la clave se compartió por chat o se publicó, revócala en Google AI Studio. [Claves de Gemini](https://aistudio.google.com/api-keys)
+
+   ```dotenv
+   CONTROL360_GEMINI_KEY=REEMPLAZA_CON_TU_CLAVE_NUEVA
+   ```
+
+3. Permite que Django alcance `generativelanguage.googleapis.com` por HTTPS. El modelo predeterminado es `gemini-2.5-flash`. Puedes elegir otro modelo que admita `generateContent` mediante `CONTROL360_GEMINI_MODEL`.
+4. Inicia sesión en Vendia con una cuenta de Django y abre **Vendia IA**. La app usa `api/v1/mobile/assistant/` y la misma sesión de Django. Si registraste otra ruta, guárdala en **Perfil → Ajustes → Vendia IA**.
+5. Pregunta qué productos necesitan reposición y compara la respuesta con la sección **Inventario → Stock bajo**. El servicio devuelve el nombre del modelo y la respuesta del proveedor.
 
 La extensión autentica la sesión, limita la frecuencia de consultas y reconstruye el contexto con datos que el rol puede consultar. El contexto de pedidos contiene códigos, estados y fechas. El de inventario contiene existencias, mínimos y SKU. Los nombres de clientes y los datos de asistencia quedan fuera. El chat es informativo y sus mensajes duran lo que dure la pantalla en memoria. Al abrir Vendia IA, la app consulta la ruta autenticada para verificar su configuración. Si falta la ruta o la clave, muestra el paso pendiente y permite volver a comprobarlo. La comprobación de estado no envía preguntas a Gemini. El asistente necesita una sesión de Django y la extensión desplegada para recibir una respuesta de Gemini.
 

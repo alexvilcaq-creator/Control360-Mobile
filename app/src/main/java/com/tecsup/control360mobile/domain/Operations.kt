@@ -5,7 +5,7 @@ enum class Role(val code: String, val label: String) {
     SELLER("seller", "Ventas"),
     WAREHOUSE("warehouse", "Almacén");
 
-    internal val canCreateOrders: Boolean get() = this == SELLER || this == ADMIN
+    internal val canCreateOrders: Boolean get() = this == SELLER
 
     internal val canUsePayments: Boolean get() = this != WAREHOUSE
     internal val canUseIncidents: Boolean get() = this != SELLER

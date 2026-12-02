@@ -39,7 +39,7 @@ internal fun OrdersScreen(
         Role.WAREHOUSE -> "Cola de preparación" to "Acepta pedidos pendientes y prepara los que tienes asignados."
     }
     Column(modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-        if (role == Role.SELLER && create != null) {
+        if (create != null) {
             PrimaryButton(
                 "Añadir pedido", create,
                 Modifier.widthIn(max = 760.dp).fillMaxWidth().padding(start = 20.dp, top = 12.dp, end = 20.dp),
@@ -49,9 +49,6 @@ internal fun OrdersScreen(
         ScreenList(Modifier.weight(1f)) {
             item("header") {
                 IllustratedHeader(title, subtitle, R.drawable.art_dispatch, R.drawable.ic_orders)
-            }
-            if (role == Role.ADMIN && create != null) item("new-order") {
-                PrimaryButton("Nuevo pedido", create, Modifier.fillMaxWidth(), icon = R.drawable.ic_orders)
             }
             if (role == Role.WAREHOUSE) item("queue") {
                 FilterRow {
