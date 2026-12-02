@@ -5,6 +5,8 @@ enum class Role(val code: String, val label: String) {
     SELLER("seller", "Ventas"),
     WAREHOUSE("warehouse", "Almacén");
 
+    internal val canCreateOrders: Boolean get() = this == SELLER || this == ADMIN
+
     internal val canUsePayments: Boolean get() = this != WAREHOUSE
     internal val canUseIncidents: Boolean get() = this != SELLER
 
@@ -139,6 +141,11 @@ data class Dashboard(
     val paidCount: Int? = null,
     val openIncidents: Int? = null,
     val assigned: Int? = null,
+    val activeWorkers: Int? = null,
+    val late: Int? = null,
+    val availableProducts: Int? = null,
+    val registeredProducts: Int? = null,
+    val registeredWorkers: Int? = null,
 )
 
 enum class Punch(val code: String, val label: String) {
@@ -188,6 +195,7 @@ data class AttendanceRecord(
     val day: String,
     val clockIn: String,
     val clockOut: String?,
+    val lateMinutes: Int? = null,
 )
 
 data class Notice(
@@ -216,5 +224,5 @@ data class AssistantAnswer(val text: String, val model: String)
 open class OperationError(message: String, val status: Int? = null, cause: Throwable? = null) :
     Exception(message, cause)
 
-class AssistantNotConfigured :
-    OperationError("Configura la ruta del asistente y habilita Gemini en el servidor.")
+class AssistantNotConfigured(message: String = "Vendia IA requiere una cuenta conectada a Django.") :
+    OperationError(message)

@@ -6,11 +6,13 @@ import com.tecsup.control360mobile.domain.IncidentStatus
 import com.tecsup.control360mobile.domain.OperationError
 import com.tecsup.control360mobile.domain.OrderAction
 import com.tecsup.control360mobile.domain.OrderStatus
+import com.tecsup.control360mobile.domain.ProductInput
 import com.tecsup.control360mobile.domain.Punch
 import com.tecsup.control360mobile.domain.RequestStatus
 import com.tecsup.control360mobile.domain.Role
 import java.io.File
 import java.net.Proxy
+import java.util.UUID
 import java.security.KeyStore
 import java.security.cert.CertificateFactory
 import javax.net.ssl.SSLContext
@@ -89,7 +91,7 @@ class DjangoStagingTest {
         warehouse.write { markAllRead() }
 
         val input = AssistantInputDto("Resume los pedidos pendientes", AssistantFocusDto("orders", listOf(pending.id), emptyList()))
-        val assistant = runCatching { warehouse.write { ask("api/v1/mobile/assistant/", input) } }.exceptionOrNull()
+        val assistant = runCatching { warehouse.write { ask(DEFAULT_ASSISTANT_PATH, input) } }.exceptionOrNull()
         assertEquals(424, (assistant as OperationError).status)
 
         val fakeDeviceToken = "fixture:" + "x".repeat(42)
@@ -124,6 +126,45 @@ class DjangoStagingTest {
 
         val seller = client(MemoryCookies())
         assertEquals(Role.SELLER, seller.login("demo_seller", credentials.getValue("demo_seller")).role)
+        val customer = seller.read { customers(null, 1).results }.first()
+        val available = seller.read { products(null, null, "available", 1) }
+        assertTrue(available.count > 0)
+        val item = available.results.first { it.locationId != null && it.stock >= 1 }
+        assertTrue(seller.read { products(item.sku, null, null, 1).results.any { it.id == item.id } })
+        val request = OrderInputDto(UUID.randomUUID().toString(), customer.id, listOf(OrderLineDto(item.id, 1)))
+        assertFailsWithStatus(403) { warehouse.write { createOrder(request) } }
+        val sent = seller.write { createOrder(request).toModel(Role.SELLER) }
+        assertEquals(OrderStatus.PENDING, sent.status)
+        assertEquals(sent.id, seller.write { createOrder(request).id })
+        assertEquals(item.stock - 1, seller.read { product(item.id).stock })
+        assertTrue(warehouse.read { orders(sent.id.toString(), "pending", 1).results.any { it.id == sent.id } })
+        assertTrue(warehouse.read { notices(1).results.any { it.orderId == sent.id && it.kind == "new_order" } })
+        val picked = warehouse.write { transition(sent.id, TransitionDto("accept", null, null)).toModel(Role.WAREHOUSE) }
+        assertEquals(item.locationId, picked.items.single().locationDetail?.id)
+        assertEquals(OrderStatus.ACCEPTED, picked.status)
+        assertEquals("preparing", warehouse.write { transition(sent.id, TransitionDto("prepare", null, null)).status })
+        assertEquals("ready", warehouse.write { transition(sent.id, TransitionDto("ready", null, null)).status })
+        assertEquals("ready", seller.read { order(sent.id).status })
+        assertEquals("ready", admin.read { order(sent.id).status })
+        assertFailsWithStatus(403) { seller.read { accounts(1) } }
+        assertFailsWithStatus(403) { seller.read { report("", "") } }
+        assertFailsWithStatus(403) { warehouse.read { workers(1) } }
+        val productDraft = ProductInput(
+            "PRUEBA-${UUID.randomUUID()}", "", "Producto de prueba móvil", "", item.categoryId,
+            item.locationId, "4.25", 2, true,
+        )
+        assertFailsWithStatus(403) { seller.write { createProduct(productDraft.toRequestBody()) } }
+        val newProduct = admin.write { createProduct(productDraft.toRequestBody()) }
+        assertEquals(item.locationId, newProduct.locationId)
+        val updatedDraft = productDraft.copy(description = "Ficha verificada en la prueba móvil", locationId = null)
+        assertFailsWithStatus(403) { seller.write { updateProduct(newProduct.id, updatedDraft.toRequestBody()) } }
+        val updatedProduct = admin.write { updateProduct(newProduct.id, updatedDraft.toRequestBody()) }
+        assertEquals(updatedDraft.description, updatedProduct.description)
+        assertNull(updatedProduct.locationId)
+        assertTrue(admin.read { accounts(1).results.isNotEmpty() })
+        val month = java.time.LocalDate.now(java.time.ZoneId.of("America/Bogota"))
+        assertTrue(admin.read { report(month.withDayOfMonth(1).toString(), month.toString()).activeWorkers } > 0)
+
         val ownOrders = seller.read { orders(null, null, 1).results }
         val ownOrder = ownOrders.first()
         assertTrue(ownOrders.all { it.seller == "demo_seller" })

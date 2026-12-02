@@ -144,6 +144,7 @@ private fun RecordCard(record: AttendanceRecord) {
         Spacer(Modifier.height(7.dp))
         DataRow("Entrada", formatDate(record.clockIn))
         DataRow("Salida", record.clockOut?.let(::formatDate) ?: "Pendiente")
+        record.lateMinutes?.takeIf { it > 0 }?.let { DataRow("Tardanza", "$it min") }
     }
 }
 

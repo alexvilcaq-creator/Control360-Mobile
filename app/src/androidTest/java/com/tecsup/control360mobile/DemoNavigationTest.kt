@@ -75,8 +75,8 @@ class DemoNavigationTest {
         compose.onNodeWithText("Revisar incidencia").assertDoesNotExist()
         click("Inicio")
         clickInColumn("Vendia IA")
-        waitFor("Configuración pendiente")
-        compose.onNodeWithText("Configuración pendiente").assertIsDisplayed()
+        waitFor("Disponible con una cuenta conectada")
+        compose.onNodeWithText("Disponible con una cuenta conectada").assertIsDisplayed()
     }
 
     @Test

@@ -1,8 +1,12 @@
 package com.tecsup.control360mobile.data.remote
 
+import com.google.gson.JsonNull
+import com.google.gson.JsonObject
 import com.tecsup.control360mobile.domain.*
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.RequestBody.Companion.toRequestBody
 
 internal fun UserDto.toModel(): Account {
     if (id <= 0 || username.isBlank()) throw OperationError("El servidor devolvió una sesión inválida.")
@@ -42,6 +46,8 @@ internal fun DashboardDto.toModel(role: Role): Dashboard {
         paidCount = paidCount.takeIf { role.canUsePayments },
         openIncidents = openIncidents.takeIf { role.canUseIncidents },
         assigned = assigned.takeIf { role == Role.WAREHOUSE },
+        activeWorkers = employed.takeIf { role == Role.ADMIN },
+        late = late.takeIf { role == Role.ADMIN },
     )
 }
 
@@ -73,6 +79,18 @@ internal fun AttendanceRequestDto.toModel() = AttendanceRequest(
 )
 
 internal fun AttendanceRecordDto.toModel() =
-    AttendanceRecord(id, worker, shift, day, clockIn, clockOut)
+    AttendanceRecord(id, worker, shift, day, clockIn, clockOut, lateMinutes)
 
 internal fun NoticeDto.toModel() = Notice(id, kind, message, orderId, productId, created, readAt)
+
+internal fun ProductInput.toRequestBody() = JsonObject().apply {
+    addProperty("sku", sku.trim())
+    addProperty("barcode", barcode.trim())
+    addProperty("name", name.trim())
+    addProperty("description", description.trim())
+    addProperty("category", categoryId)
+    if (locationId == null) add("location", JsonNull.INSTANCE) else addProperty("location", locationId)
+    addProperty("price", price)
+    addProperty("minimum_stock", minimum)
+    addProperty("is_active", active)
+}.toString().toRequestBody("application/json".toMediaType())

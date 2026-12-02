@@ -14,7 +14,7 @@ import kotlinx.coroutines.launch
 internal data class ChatMessage(val text: String, val model: String? = null)
 
 internal data class ChatUi(
-    val scope: AiScope = AiScope.WAREHOUSE,
+    val scope: AiScope = AiScope.INVENTORY,
     val messages: List<ChatMessage> = emptyList(),
     val waiting: Boolean = false,
     val error: String? = null,
@@ -30,7 +30,7 @@ internal class AssistantViewModel(private val repository: Control360Repository) 
     fun send(question: String, path: String) {
         val text = question.trim()
         val current = _state.value
-        if (text.isEmpty() || text.length > 600 || current.waiting || path.isBlank()) return
+        if (text.isEmpty() || text.length > 600 || current.waiting) return
         _state.value = current.copy(
             waiting = true, messages = (current.messages + ChatMessage(text)).takeLast(38),
             error = null, missing = false,

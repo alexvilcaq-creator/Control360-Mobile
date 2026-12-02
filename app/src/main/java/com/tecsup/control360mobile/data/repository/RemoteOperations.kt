@@ -5,6 +5,8 @@ import com.google.gson.reflect.TypeToken
 import com.tecsup.control360mobile.data.local.OperationsCache
 import com.tecsup.control360mobile.data.remote.*
 import com.tecsup.control360mobile.domain.*
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 internal class RemoteOperations(
@@ -17,7 +19,23 @@ internal class RemoteOperations(
     private val baseUrl = session.server?.toHttpUrlOrNull()
 
     override suspend fun dashboard(): Read<Dashboard> =
-        cached("dashboard") { read { dashboard().toModel(role) } }
+        cached("dashboard") {
+            coroutineScope {
+                val overview = async { read { dashboard().toModel(role) } }
+                when (role) {
+                    Role.ADMIN -> {
+                        val products = async { read { products(null, null, null, 1).count } }
+                        val workers = async { read { workers(1).count } }
+                        overview.await().copy(registeredProducts = products.await(), registeredWorkers = workers.await())
+                    }
+                    Role.SELLER -> {
+                        val available = read { products(null, null, "available", 1).count }
+                        overview.await().copy(availableProducts = available)
+                    }
+                    Role.WAREHOUSE -> overview.await()
+                }
+            }
+        }
 
     override suspend fun orders(query: String, status: OrderStatus?, page: Int, assignedToMe: Boolean): Read<Page<Order>> {
         val assigned = assignedToMe && role == Role.WAREHOUSE
@@ -46,6 +64,64 @@ internal class RemoteOperations(
         return allPages { page -> read { workers(page) } }
             .filter { it.active && it.role == Role.WAREHOUSE.code }
             .map { Worker(it.id, it.name) }
+    }
+
+    override suspend fun customers(query: String, page: Int): Page<Customer> {
+        checkOrderCreation()
+        return read { customers(query.trim().ifBlank { null }, page).toModel { Customer(it.id, it.name, it.document) } }
+    }
+
+    override suspend fun createOrder(submission: OrderSubmission): Order {
+        checkOrderCreation()
+        val input = OrderInputDto(submission.requestKey, submission.customerId, submission.lines.map {
+            OrderLineDto(it.productId, it.quantity)
+        })
+        return write { createOrder(input).toModel(role) }
+    }
+
+    private fun checkOrderCreation() {
+        if (!role.canCreateOrders) throw OperationError("Tu rol no permite registrar pedidos.", 403)
+    }
+
+    private fun checkAdmin() {
+        if (role != Role.ADMIN) throw OperationError("Solo administración puede acceder a esta operación.", 403)
+    }
+
+    override suspend fun staff(): StaffDirectory {
+        checkAdmin()
+        val profiles = allPages { page -> read { workers(page) } }
+        val accounts = allPages { page -> read { accounts(page) } }
+        return StaffDirectory(profiles.map(WorkerDto::staffProfile), accounts.map(StaffAccountDto::staffAccount))
+    }
+
+    override suspend fun saveWorker(id: Long?, input: StaffInput): StaffProfile {
+        checkAdmin()
+        val body = StaffInputDto(input.userId, input.document.trim(), input.position.trim())
+        return write { (if (id == null) createWorker(body) else updateWorker(id, body)).staffProfile() }
+    }
+
+    override suspend fun updateRole(id: Long, role: Role): StaffAccount {
+        checkAdmin()
+        return write { updateRole(id, RoleInputDto(role.code)).staffAccount() }
+    }
+
+    override suspend fun report(start: String, end: String): Read<Report> {
+        checkAdmin()
+        return Read(read {
+            report(start, end).let {
+                Report(it.activeWorkers, it.statuses.associate { row -> OrderStatus.fromCode(row.status) to row.count },
+                    it.attendance.present, it.attendance.absent, it.attendance.late,
+                    it.lowStock.map { product -> StockAlert(product.sku, product.name, product.stock, product.minimum) },
+                    it.topProducts.map { product -> SoldProduct(product.sku, product.name, product.quantity) },
+                )
+            }
+        })
+    }
+
+    override suspend fun saveProduct(id: Long?, input: ProductInput): Product {
+        checkAdmin()
+        val body = input.toRequestBody()
+        return write { (if (id == null) createProduct(body) else updateProduct(id, body)).toModel(baseUrl) }
     }
 
     override suspend fun payments(query: String, page: Int): Page<Payment> {
@@ -150,21 +226,22 @@ internal class RemoteOperations(
         sessions.privateData(session) { cache.recent(session.scope) }
 
     override suspend fun ask(question: String, scope: AiScope, path: String): AssistantAnswer {
-        val route = assistantPath(path)
-        if (route.isBlank()) throw AssistantNotConfigured()
-        val orders = if (scope == AiScope.INVENTORY) emptyList() else
-            read { orders(null, OrderStatus.PENDING.code, 1).results.map { it.id } }
-        val products = if (scope == AiScope.ORDERS) emptyList() else
-            read { products(null, null, "low", 1).results.map { it.id } }
-        val request = AssistantInputDto(question, AssistantFocusDto(scope.code, orders, products))
+        val route = assistantPath(path).ifBlank { DEFAULT_ASSISTANT_PATH }
+        val request = AssistantInputDto(question, AssistantFocusDto(scope.code, emptyList(), emptyList()))
         val response = try {
             write { ask(route, request) }
         } catch (error: OperationError) {
-            if (error.status == 404 || error.status == 424) throw AssistantNotConfigured()
-            throw error
+            when (error.status) {
+                404 -> throw AssistantNotConfigured("La ruta de Vendia IA no está publicada. Verifica la ruta o instala la extensión en Django.")
+                424 -> throw AssistantNotConfigured(error.message ?: "Gemini no está configurado en el servidor.")
+                502, 503 -> throw OperationError("Gemini no pudo responder. Intenta de nuevo en unos minutos.", error.status)
+                else -> throw error
+            }
         }
-        if (response.answer.isBlank()) throw OperationError("El servicio no devolvió una respuesta de IA.")
-        return AssistantAnswer(response.answer, response.model)
+        val answer = response.answer?.takeIf(String::isNotBlank)
+        val model = response.model?.takeIf(String::isNotBlank)
+        if (answer == null || model == null) throw OperationError("El servicio no devolvió una respuesta de IA válida.")
+        return AssistantAnswer(answer, model)
     }
 
     private suspend fun <T> read(block: suspend DjangoApi.() -> T): T =
@@ -221,3 +298,8 @@ internal class RemoteOperations(
         return (code?.groupValues?.get(1) ?: value).ifBlank { null }
     }
 }
+
+private fun WorkerDto.staffProfile() = StaffProfile(id, user, name, Role.fromCode(role), document, position, active)
+
+private fun StaffAccountDto.staffAccount() =
+    StaffAccount(id, username, "$firstName $lastName".trim().ifBlank { username }, Role.fromCode(role), active)

@@ -437,6 +437,16 @@ internal class DemoOperations(
     override suspend fun recent(): List<Recent> =
         sessions.privateData(session) { cache.recent(session.scope) }
 
+    override suspend fun customers(query: String, page: Int): Page<Customer> = serverRequired()
+    override suspend fun createOrder(submission: OrderSubmission): Order = serverRequired()
+    override suspend fun staff(): StaffDirectory = serverRequired()
+    override suspend fun saveWorker(id: Long?, input: StaffInput): StaffProfile = serverRequired()
+    override suspend fun updateRole(id: Long, role: Role): StaffAccount = serverRequired()
+    override suspend fun saveProduct(id: Long?, input: ProductInput): Product = serverRequired()
+    override suspend fun report(start: String, end: String): Read<Report> = serverRequired()
+
+    private fun serverRequired(): Nothing = throw OperationError("Inicia sesión en el servidor para realizar esta operación.")
+
     override suspend fun ask(question: String, scope: AiScope, path: String): AssistantAnswer =
         throw AssistantNotConfigured()
 

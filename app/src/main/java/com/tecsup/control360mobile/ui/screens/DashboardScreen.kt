@@ -41,6 +41,9 @@ internal fun DashboardScreen(
     payments: () -> Unit,
     incidents: () -> Unit,
     modifier: Modifier = Modifier,
+    createOrder: (() -> Unit)? = null,
+    staff: (() -> Unit)? = null,
+    reports: (() -> Unit)? = null,
 ) {
     val role = session.account.role
     ScreenColumn(modifier) {
@@ -51,11 +54,22 @@ internal fun DashboardScreen(
                     QuickAccess("Historial de cobros", "Consulta y anula pagos", R.drawable.ic_receipt, Sky, payments, Modifier.weight(1f))
                     QuickAccess("Revisar incidencias", "Reportes de inventario", R.drawable.ic_warning, Amber, incidents, Modifier.weight(1f))
                 }
+                if (staff != null && reports != null) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        QuickAccess("Trabajadores y roles", "Consulta y gestiona fichas", R.drawable.ic_person, Sky, staff, Modifier.weight(1f))
+                        QuickAccess("Reportes", "Asistencia, pedidos y stock", R.drawable.ic_calendar, Emerald, reports, Modifier.weight(1f))
+                    }
+                }
                 WarehouseMapLink(warehouseMap)
             }
-            Role.SELLER -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                QuickAccess("Escanear producto", "Precio y disponibilidad", R.drawable.ic_scan, Sky, scanner, Modifier.weight(1f))
-                QuickAccess(stringResource(R.string.assistant_name), "Consulta tus pedidos", R.drawable.ic_ai, Emerald, assistant, Modifier.weight(1f))
+            Role.SELLER -> {
+                if (createOrder != null) {
+                    PrimaryButton("Nuevo pedido", createOrder, Modifier.fillMaxWidth(), icon = R.drawable.ic_orders)
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    QuickAccess("Escanear producto", "Precio y disponibilidad", R.drawable.ic_scan, Sky, scanner, Modifier.weight(1f))
+                    QuickAccess(stringResource(R.string.assistant_name), "Consulta tus pedidos", R.drawable.ic_ai, Emerald, assistant, Modifier.weight(1f))
+                }
             }
             Role.WAREHOUSE -> WarehouseMapLink(warehouseMap)
         }
@@ -84,10 +98,30 @@ internal fun DashboardScreen(
                         dashboard.present?.let { count ->
                             add(Metric("Personal en jornada", count.toString(), R.drawable.ic_person, Emerald, attendance))
                         }
-                        add(Metric("Productos activos", dashboard.products.toString(), R.drawable.ic_inventory, Emerald) { inventory(false) })
+                        dashboard.registeredWorkers?.let { count ->
+                            if (staff != null) add(Metric("Trabajadores registrados", count.toString(), R.drawable.ic_person, Emerald, staff))
+                        }
+                        dashboard.activeWorkers?.let { count ->
+                            if (staff != null) add(Metric("Trabajadores activos", count.toString(), R.drawable.ic_person, Emerald, staff))
+                        }
+                        dashboard.late?.let { count ->
+                            if (reports != null) add(Metric("Tardanzas de hoy", count.toString(), R.drawable.ic_calendar, Amber, reports))
+                        }
+                        val registered = dashboard.registeredProducts
+                        add(Metric(if (registered == null) "Productos activos" else "Productos registrados",
+                            (registered ?: dashboard.products).toString(), R.drawable.ic_inventory, Emerald) { inventory(false) })
                         add(Metric("Alertas de stock", dashboard.lowStock.toString(), R.drawable.ic_warning, Coral) { inventory(true) })
                     }
                     Role.SELLER -> buildList {
+                        add(Metric("Mis pedidos registrados", dashboard.statuses.values.sum().toString(), R.drawable.ic_orders, Sky) {
+                            orders(null, false)
+                        })
+                        add(Metric("Mis pedidos pendientes", dashboard.pending.toString(), R.drawable.ic_orders, Amber) {
+                            orders(OrderStatus.PENDING, false)
+                        })
+                        dashboard.availableProducts?.let { count ->
+                            add(Metric("Productos disponibles", count.toString(), R.drawable.ic_inventory, Emerald) { inventory(false) })
+                        }
                         add(Metric("Mis pedidos por entregar", dashboard.statuses.getOrDefault(OrderStatus.READY, 0).toString(),
                             R.drawable.ic_package, Amber) { orders(OrderStatus.READY, false) })
                         add(Metric("Mis pedidos entregados", dashboard.statuses.getOrDefault(OrderStatus.DELIVERED, 0).toString(),
@@ -100,6 +134,11 @@ internal fun DashboardScreen(
                             ?: (dashboard.statuses.getOrDefault(OrderStatus.ACCEPTED, 0) + dashboard.preparing)
                         add(Metric("Por aceptar", dashboard.pending.toString(), R.drawable.ic_orders, Amber) { orders(OrderStatus.PENDING, false) })
                         add(Metric("Asignados activos", assigned.toString(), R.drawable.ic_work, Sky) { orders(null, true) })
+                        add(Metric("En preparación", dashboard.preparing.toString(), R.drawable.ic_work, Sky) { orders(OrderStatus.PREPARING, false) })
+                        add(Metric("Preparación completada", dashboard.statuses.getOrDefault(OrderStatus.READY, 0).toString(),
+                            R.drawable.ic_check, Emerald) { orders(OrderStatus.READY, false) })
+                        add(Metric("Entregados", dashboard.statuses.getOrDefault(OrderStatus.DELIVERED, 0).toString(),
+                            R.drawable.ic_receipt, Emerald) { orders(OrderStatus.DELIVERED, false) })
                         add(Metric("Alertas de stock", dashboard.lowStock.toString(), R.drawable.ic_warning, Coral) { inventory(true) })
                         dashboard.openIncidents?.let { add(Metric("Mis incidencias abiertas", it.toString(), R.drawable.ic_warning, Amber, incidents)) }
                     }

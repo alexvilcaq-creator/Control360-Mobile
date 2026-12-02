@@ -14,7 +14,7 @@ El test de integración de Retrofit solo se habilita para un Django desechable e
 
 - `CONTROL360_TEST_URL` contiene la base HTTPS de loopback.
 - `CONTROL360_TEST_CA` apunta al certificado de confianza del servidor local, usado exclusivamente por el cliente de pruebas.
-- `CONTROL360_TEST_LOGINS` apunta a un archivo privado con una línea `usuario:contraseña` por cuenta de demo. Se usan `demo_warehouse`, `demo_seller` y `demo_admin`. Prepara un pedido sin cobro a nombre de `demo_seller` y pedidos de otra cuenta para verificar los permisos.
+- `CONTROL360_TEST_LOGINS` apunta a un archivo privado con una línea `usuario:contraseña` por cuenta de demo. Se usan `demo_warehouse`, `demo_seller` y `demo_admin`. Prepara clientes, productos con stock y ubicación, y pedidos de otra cuenta. La prueba registra su propio pedido para `demo_seller`.
 
 Con esas variables configuradas ejecuta `bash gradlew :app:testDebugUnitTest`. Para las pruebas instrumentadas usa un equipo de pruebas sin sesión de producción y ejecuta `bash gradlew :app:connectedDebugAndroidTest`. Para las pruebas Python añade `integration/django` al `PYTHONPATH` de la misma instalación de Django. Usa un módulo de URLs de pruebas que conserve las rutas de Django y cargue las extensiones directamente desde esa carpeta. Registra estas rutas bajo `ROOT_URLCONF` del entorno de pruebas.
 
@@ -48,17 +48,19 @@ Ejecuta `python manage.py test test_mobile_extensions` desde el backend desechab
 | Agrega el widget y visita el panel. Luego cierra la sesión. | El resumen se actualiza y el widget vuelve al estado de acceso. |
 | Permite avisos, programa una pausa, después cancélala. Repite y espera el tiempo programado. | La pausa aparece como activa mientras está programada y avisa por el canal de pausas. |
 | En una sesión real, abre un pedido o producto y corta la conexión. Vuelve a abrir la misma ficha. | Se distingue la copia de lectura y quedan deshabilitadas las acciones. |
-| Prueba IA sin ruta y después con Gemini desplegado. | Se muestra **Configuración pendiente** en el primer caso. La segunda prueba requiere una respuesta real del proveedor. |
+| Con una cuenta de Django, abre IA en un servidor sin la extensión, en uno con la extensión y sin clave, y finalmente con Gemini configurado. | La app distingue la ruta ausente y la configuración pendiente. Con Gemini configurado, busca **¿Qué productos tienen poco stock y necesitan reposición?** en **Inventario** y compara los SKU y las cantidades con **Stock bajo**. |
 | Con Firebase configurado, genera un evento de prueba desde el backend. | El aviso coincide con la bandeja de Django de la cuenta activa. |
+
+## Flujo entre cuentas de Django
+
+1. Con una cuenta de **Ventas**, abre **Nuevo pedido**. Elige un cliente existente, busca por nombre o SKU, agrega un producto con existencias y confirma **Enviar al almacén**. Guarda el código y verifica **Pendiente** en **Mis pedidos**.
+2. Con una cuenta de **Almacén** vinculada a un trabajador activo, abre **Preparación** y busca ese código. Acepta el pedido, búscalo en **Mis asignados** y abre una línea en el plano del almacén. Confirma **Iniciar preparación** y **Marcar como listo**.
+3. Vuelve a **Mis pedidos** en Ventas y a **Pedidos** en Administración. Actualiza la ficha y comprueba que el mismo pedido figura como **Listo**.
+4. Con **Administración**, registra y edita un producto en **Inventario**, verifica **Personal → Trabajadores y roles** y abre **Reportes** para consultar tardanzas y alertas de stock. Django solo permite cambiar los roles de cuentas editables sin ficha laboral.
 
 ## Alcance de la verificación en la nube
 
-Verificación realizada en la nube con JDK 25 y SDK 37.
-
-- Gradle compiló el APK de depuración y el APK instrumentado. La firma del APK principal pasó la verificación.
-- Pasaron las seis pruebas JVM. La prueba con Django por HTTPS verificó login, restauración, roles, aceptación de un pedido, ajuste de stock, búsqueda por código, solicitud y aprobación de asistencia, notificaciones y cierre de sesión.
-- Pasaron las cuatro pruebas Django de las extensiones. El cliente recibió el estado pendiente de Gemini y verificó el registro y revocación de un dispositivo de prueba. Se usó una respuesta controlada para comprobar el procesamiento del proveedor.
-- Lint terminó con cero errores y diez advertencias. Se verificó también que el plugin de Google Services procesa una configuración de prueba. El APK de entrega se compiló después de retirar ese archivo.
-- ZXing decodificó el EAN-13 de demostración en la JVM.
-
-Las pruebas instrumentadas, la cámara, el widget y las notificaciones del sistema requieren un dispositivo Android disponible. En la nube, ADB no pudo arrancar porque su directorio de usuario era de solo lectura y no había un teléfono conectado. La validación de Gemini y la entrega FCM requieren un proyecto externo configurado y autorizado.
+- Gradle compiló los APK de depuración e instrumentación con JDK 25 y Android SDK 37. Lint terminó sin errores.
+- Las 14 pruebas JVM incluyeron Retrofit contra Django local por HTTPS. Se verificó la creación del pedido, el reintento con una sola reserva de stock, la notificación en la bandeja de Almacén, las transiciones y la visibilidad del mismo estado para los tres roles.
+- Pasaron 32 pruebas de Django con MySQL 8.4, incluidas las de concurrencia y las que comprueban el contexto de reposición enviado a Gemini. Las pruebas del proveedor usan respuestas controladas.
+- Las vistas previas de Compose verificaron los paneles y las pestañas por rol. La ejecución de la suite instrumentada, la entrega de avisos push y una respuesta de Gemini con una clave real requieren sus respectivos dispositivos y servicios.

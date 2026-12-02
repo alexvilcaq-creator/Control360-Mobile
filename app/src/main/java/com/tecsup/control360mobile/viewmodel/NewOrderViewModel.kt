@@ -1,0 +1,110 @@
+package com.tecsup.control360mobile.viewmodel
+
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.google.gson.Gson
+import com.tecsup.control360mobile.data.repository.attempt
+import com.tecsup.control360mobile.domain.*
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import java.util.UUID
+
+internal class OrderProductsViewModel(repository: Control360Repository) :
+    PagedViewModel<String, Product>("", { query, page -> repository.products(query, null, false, page) })
+
+internal class OrderCustomersViewModel(repository: Control360Repository) :
+    PagedViewModel<String, Customer>("", { query, page -> Read(repository.customers(query, page)) })
+
+internal data class DraftLine(
+    val productId: Long,
+    val sku: String,
+    val name: String,
+    val price: String,
+    val stock: Int,
+    val quantity: String = "1",
+)
+internal data class OrderDraft(
+    val customer: Customer? = null,
+    val lines: List<DraftLine> = emptyList(),
+    val requestKey: String? = null,
+) {
+    val valid: Boolean get() = customer != null && lines.isNotEmpty() &&
+        lines.all { line -> line.quantity.toIntOrNull()?.let { it in 1..minOf(line.stock, 99_999) } == true }
+}
+
+internal data class NewOrderUi(
+    val draft: OrderDraft,
+    val sending: Boolean = false,
+    val error: String? = null,
+    val createdId: Long? = null,
+)
+
+internal class NewOrderViewModel(
+    private val repository: Control360Repository,
+    private val saved: SavedStateHandle,
+) : ViewModel() {
+    private val gson = Gson()
+    private val restored = saved.get<String>("draft")?.let { gson.fromJson(it, OrderDraft::class.java) }
+    private val _state = MutableStateFlow(NewOrderUi(restored ?: OrderDraft()))
+    val state = _state.asStateFlow()
+
+    fun customer(customer: Customer) = edit { it.copy(customer = customer.copy(document = "")) }
+
+    fun add(product: Product) = edit { draft ->
+        if (!product.active || product.stock < 1 || draft.lines.size >= 30 ||
+            draft.lines.any { it.productId == product.id }) draft
+        else draft.copy(lines = draft.lines + DraftLine(product.id, product.sku, product.name, product.price, product.stock))
+    }
+
+    fun quantity(productId: Long, value: String) = edit { draft ->
+        draft.copy(lines = draft.lines.map { if (it.productId == productId) it.copy(quantity = value) else it })
+    }
+
+    fun remove(productId: Long) = edit { draft -> draft.copy(lines = draft.lines.filterNot { it.productId == productId }) }
+
+    private fun edit(change: (OrderDraft) -> OrderDraft) {
+        val current = _state.value
+        if (current.sending || current.draft.requestKey != null || current.createdId != null) return
+        val draft = change(current.draft)
+        store(draft)
+        _state.value = current.copy(draft = draft, error = null)
+    }
+
+    fun submit() {
+        val current = _state.value
+        val draft = current.draft
+        if (current.sending || current.createdId != null || !draft.valid) return
+        val key = draft.requestKey ?: UUID.randomUUID().toString()
+        val submitted = draft.copy(requestKey = key)
+        store(submitted)
+        _state.value = current.copy(draft = submitted, sending = true, error = null)
+        viewModelScope.launch {
+            val request = OrderSubmission(key, checkNotNull(draft.customer).id, draft.lines.map {
+                OrderLine(it.productId, checkNotNull(it.quantity.toIntOrNull()))
+            })
+            attempt { repository.createOrder(request) }.fold(
+                onSuccess = {
+                    store(OrderDraft())
+                    _state.value = NewOrderUi(OrderDraft(), createdId = it.id)
+                },
+                onFailure = { error ->
+                    val status = (error as? OperationError)?.status
+                    val retry = status == null || status >= 500 || status == 408 || status == 429
+                    val next = if (retry) submitted else draft.copy(requestKey = null)
+                    store(next)
+                    _state.value = NewOrderUi(
+                        next,
+                        error = if (retry) "El envío no se pudo confirmar. Reintenta el mismo pedido para evitar duplicados. ${error.toUiMessage()}"
+                        else error.toUiMessage(),
+                    )
+                },
+            )
+        }
+    }
+
+    private fun store(draft: OrderDraft) {
+        saved["draft"] = gson.toJson(draft)
+    }
+}

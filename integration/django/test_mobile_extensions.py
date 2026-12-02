@@ -67,6 +67,34 @@ class MobileExtensionsTest(TestCase):
         self.assertNotIn("Cliente confidencial", str(context))
         self.assertNotIn("TEST-DOC", str(context))
 
+    def test_inventory_question_sends_only_replenishment_context(self):
+        Product.objects.create(
+            sku="SKU-INACTIVO", name="Producto inactivo", price=4, stock=0, minimum_stock=3,
+            category=self.alert.category, is_active=False,
+        )
+        Product.objects.create(
+            sku="SKU-SUFICIENTE", name="Producto con existencias", price=4, stock=5, minimum_stock=3,
+            category=self.alert.category,
+        )
+        self.client.force_authenticate(self.seller)
+        question = "¿Qué productos tienen poco stock y necesitan reposición?"
+        with (
+            patch.dict(os.environ, {"CONTROL360_GEMINI_KEY": "fixture", "CONTROL360_GEMINI_MODEL": "gemini-2.5-flash"}),
+            patch("control360_assistant._gemini_answer", return_value="Respuesta de prueba") as provider,
+        ):
+            response = self.client.post(
+                self.assistant, {"question": question, "focus": {"scope": "inventory"}},
+                format="json", secure=True,
+            )
+        self.assertEqual(response.status_code, 200)
+        context = provider.call_args.args[2]
+        self.assertEqual(context["pregunta"], question)
+        self.assertNotIn("pedidos", context)
+        self.assertEqual(context["inventario"]["total_stock_bajo"], 1)
+        self.assertEqual(context["inventario"]["reposicion_por_existencia"], [{
+            "sku": self.alert.sku, "name": self.alert.name, "stock": 1, "minimum_stock": 3,
+        }])
+
     def test_parses_the_provider_response_and_keeps_the_key_in_the_header(self):
         response = {"candidates": [{"content": {"parts": [
             {"text": "internal", "thought": True}, {"text": "Repón el SKU de prueba."},

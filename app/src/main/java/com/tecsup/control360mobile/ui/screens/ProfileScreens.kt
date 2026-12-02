@@ -21,6 +21,7 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tecsup.control360mobile.R
 import com.tecsup.control360mobile.data.local.Settings
+import com.tecsup.control360mobile.data.remote.DEFAULT_ASSISTANT_PATH
 import com.tecsup.control360mobile.domain.Recent
 import com.tecsup.control360mobile.domain.RecentKind
 import com.tecsup.control360mobile.domain.Session
@@ -223,7 +224,8 @@ internal fun SettingsScreen(
                 Spacer(Modifier.height(10.dp))
                 OutlinedTextField(
                     assistant, { assistant = it.take(200) }, Modifier.fillMaxWidth(),
-                    label = { Text("Ruta del asistente") }, singleLine = true,
+                    label = { Text("Ruta del asistente (opcional)") }, singleLine = true,
+                    placeholder = { Text(DEFAULT_ASSISTANT_PATH) },
                 )
                 if (assistant != settings.assistantPath) {
                     TextButton({ model.assistantPath(assistant) }, enabled = !status.running) { Text("Guardar ruta") }

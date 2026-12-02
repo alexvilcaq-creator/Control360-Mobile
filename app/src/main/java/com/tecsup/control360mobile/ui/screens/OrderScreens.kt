@@ -28,7 +28,10 @@ import com.tecsup.control360mobile.viewmodel.OrderViewModel
 import com.tecsup.control360mobile.viewmodel.OrdersViewModel
 
 @Composable
-internal fun OrdersScreen(viewModel: OrdersViewModel, role: Role, open: (Long) -> Unit, modifier: Modifier = Modifier) {
+internal fun OrdersScreen(
+    viewModel: OrdersViewModel, role: Role, open: (Long) -> Unit,
+    modifier: Modifier = Modifier, create: (() -> Unit)? = null,
+) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val (title, subtitle) = when (role) {
         Role.ADMIN -> "Gestión de pedidos" to "Asigna operarios y supervisa la preparación y la entrega."
@@ -41,6 +44,9 @@ internal fun OrdersScreen(viewModel: OrdersViewModel, role: Role, open: (Long) -
                 title, subtitle,
                 R.drawable.art_dispatch, R.drawable.ic_orders,
             )
+        }
+        if (create != null) item("new-order") {
+            PrimaryButton("Nuevo pedido", create, Modifier.fillMaxWidth(), icon = R.drawable.ic_orders)
         }
         if (role == Role.WAREHOUSE) item("queue") {
             FilterRow {

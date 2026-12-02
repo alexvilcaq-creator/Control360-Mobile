@@ -6,6 +6,12 @@ interface Control360Repository {
     suspend fun order(id: Long): Read<Order>
     suspend fun transition(id: Long, action: OrderAction, worker: Long?, note: String): Order
     suspend fun workers(): List<Worker>
+    suspend fun customers(query: String, page: Int): Page<Customer>
+    suspend fun createOrder(submission: OrderSubmission): Order
+    suspend fun staff(): StaffDirectory
+    suspend fun saveWorker(id: Long?, input: StaffInput): StaffProfile
+    suspend fun updateRole(id: Long, role: Role): StaffAccount
+    suspend fun report(start: String, end: String): Read<Report>
     suspend fun payments(query: String, page: Int): Page<Payment>
     suspend fun recordPayment(orderId: Long, method: PaymentMethod, cashReceived: String?, reference: String): Payment
     suspend fun voidPayment(id: Long, reason: String): Payment
@@ -21,6 +27,7 @@ interface Control360Repository {
     suspend fun warehouseLocations(): Read<List<WarehouseLocation>>
     suspend fun warehouseProducts(): List<WarehouseProduct>
     suspend fun product(id: Long): Read<Product>
+    suspend fun saveProduct(id: Long?, input: ProductInput): Product
     suspend fun scan(code: String): Read<Product>
     suspend fun adjustStock(id: Long, delta: Int, reason: String): StockAdjustment
     suspend fun incidents(status: IncidentStatus?, page: Int): Page<InventoryIncident>

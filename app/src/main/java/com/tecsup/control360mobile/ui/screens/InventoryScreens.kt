@@ -30,6 +30,7 @@ internal fun InventoryScreen(
     scanner: () -> Unit,
     warehouseMap: () -> Unit,
     modifier: Modifier = Modifier,
+    createProduct: (() -> Unit)? = null,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val categories by viewModel.categories.collectAsStateWithLifecycle()
@@ -45,6 +46,9 @@ internal fun InventoryScreen(
                 if (role == Role.SELLER) R.drawable.art_storefront else R.drawable.warehouse_hero,
                 R.drawable.ic_inventory,
             )
+        }
+        if (createProduct != null) item("new-product") {
+            PrimaryButton("Registrar producto", createProduct, Modifier.fillMaxWidth(), icon = R.drawable.ic_inventory)
         }
         if (role != Role.SELLER) item("warehouse-map") { WarehouseMapLink(warehouseMap) }
         item("scan") {
@@ -150,6 +154,7 @@ internal fun ProductDetailScreen(
     onIncident: ((Long) -> Unit)?,
     onWarehouseMap: (Long) -> Unit,
     modifier: Modifier = Modifier,
+    editProduct: (() -> Unit)? = null,
 ) {
     val state by viewModel.detail.collectAsStateWithLifecycle()
     var adjust by rememberSaveable { mutableStateOf(false) }
@@ -184,7 +189,7 @@ internal fun ProductDetailScreen(
                     if (role != Role.SELLER) DataRow("Stock mínimo", "${product.minimum} u.")
                     DataRow("Actualización", formatDate(product.updated), R.drawable.ic_history)
                 }
-                if (role != Role.SELLER) {
+                if (role != Role.SELLER || product.location != null) {
                     WarehouseLocationPanel(product.location, product.locationId?.let { id -> { onWarehouseMap(id) } })
                 }
                 Panel {
@@ -203,6 +208,9 @@ internal fun ProductDetailScreen(
                 if (state.error != null) InfoLine(state.error.orEmpty(), R.drawable.ic_warning, Coral)
                 if (role == Role.ADMIN && cachedAt == null) {
                     PrimaryButton("Ajustar stock", { adjust = true }, Modifier.fillMaxWidth(), busy = state.busy, icon = R.drawable.ic_tune)
+                }
+                if (editProduct != null && cachedAt == null) {
+                    OutlinedButton(editProduct, Modifier.fillMaxWidth(), enabled = !state.busy) { Text("Editar producto") }
                 }
                 if (onIncident != null && cachedAt == null) {
                     OutlinedButton({ onIncident(product.id) }, Modifier.fillMaxWidth(), enabled = !state.busy) {

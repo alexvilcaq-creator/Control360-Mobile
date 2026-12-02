@@ -8,7 +8,9 @@ Se revisó el repositorio web [Control360](https://github.com/alexvilcaq-creator
 | --- | --- |
 | Acceso | `auth/csrf/`, `auth/login/`, `auth/me/`, `auth/logout/` |
 | Panel | `dashboard/` |
-| Pedidos | `orders/`, `orders/{id}/`, `orders/{id}/transition/`, `workers/` para asignación. Almacén usa `orders/?mine=true` para sus asignados. |
+| Pedidos | `GET/POST orders/`, `orders/{id}/`, `orders/{id}/transition/` y `customers/` para elegir el cliente. Almacén usa `orders/?mine=true` para sus pedidos asignados. |
+| Personal | `workers/`, `workers/{id}/`, `accounts/` y `accounts/{id}/`, exclusivos de Administración. Django protege el rol propio y los roles con ficha laboral asociada. |
+| Reportes | `reports/?start=AAAA-MM-DD&end=AAAA-MM-DD`, exclusivo de Administración. |
 | Cobros | `payments/`, `orders/{id}/payment/`, `payments/{id}/void/`. Registran pagos recibidos en el sistema. |
 | Inventario | `categories/`, `products/`, `products/{id}/`, `products/scan/?code=…`, `products/{id}/movements/` |
 | Incidencias | `incidents/` para consultar y reportar, `incidents/{id}/review/` para revisar desde Administración. |
@@ -21,7 +23,7 @@ Se revisó el repositorio web [Control360](https://github.com/alexvilcaq-creator
 4. En la app abre **Iniciar sesión → Configurar servidor**. Escribe la base HTTPS —por ejemplo `https://control360.tuempresa.com/`— sin agregar `api/v1/`. Si el despliegue usa un prefijo, inclúyelo en la base.
 5. Inicia sesión con un usuario real del sistema. Para solicitar entrada y salida, la cuenta de ventas o almacén necesita un trabajador vinculado con turno asignado.
 
-Los endpoints que cambian datos se confirman antes de llamar a Django. Una respuesta de conflicto indica que hay que recargar el dato. Cuando falla la red después de iniciar una escritura, consulta la ficha o el historial antes de repetirla, porque el servidor pudo haberla recibido.
+Django reserva el stock y guarda el pedido pendiente cuando recibe `POST orders/`. Usa la clave de solicitud para reconocer reintentos del mismo cliente y las mismas cantidades. La cola de Almacén y los estados de Ventas y Administración se consultan en el mismo servidor. Cuando Django devuelve un conflicto, actualiza la pantalla antes de continuar.
 
 ## Vendia IA con Gemini
 
@@ -36,10 +38,10 @@ El backend web revisado admite las operaciones anteriores. Para IA instala la ex
    ```
 
 2. Configura `CONTROL360_GEMINI_KEY` como secreto del proceso Django. El modelo predeterminado es `gemini-2.5-flash`. Si tu proyecto de Gemini utiliza otro modelo compatible, configura `CONTROL360_GEMINI_MODEL`. Permite que Django alcance `generativelanguage.googleapis.com` por HTTPS.
-3. En la app inicia sesión y entra a **Perfil → Ajustes → Vendia IA**. Guarda `api/v1/mobile/assistant/` o la ruta relativa que hayas registrado. El cliente usa el mismo origen y las mismas cookies de Django.
+3. Inicia sesión en Vendia con una cuenta de Django y abre **Vendia IA**. La app usa `api/v1/mobile/assistant/` y la misma sesión de Django. Si registraste otra ruta, guárdala en **Perfil → Ajustes → Vendia IA**.
 4. Pregunta qué productos necesitan reposición y compara la respuesta con la sección **Inventario → Stock bajo**. El servicio devuelve el nombre del modelo y la respuesta del proveedor.
 
-La extensión autentica la sesión, limita la frecuencia de consultas y reconstruye el contexto con datos que el rol puede consultar. El contexto de pedidos contiene códigos, estados y fechas. El de inventario contiene existencias, mínimos y SKU. Los nombres de clientes y los datos de asistencia quedan fuera. El chat es informativo y sus mensajes duran lo que dure la pantalla en memoria. La extensión devuelve HTTP 424 si falta la configuración de Gemini.
+La extensión autentica la sesión, limita la frecuencia de consultas y reconstruye el contexto con datos que el rol puede consultar. El contexto de pedidos contiene códigos, estados y fechas. El de inventario contiene existencias, mínimos y SKU. Los nombres de clientes y los datos de asistencia quedan fuera. El chat es informativo y sus mensajes duran lo que dure la pantalla en memoria. La app distingue una ruta ausente (HTTP 404) de una clave o modelo pendiente de configurar (HTTP 424). El asistente necesita una sesión de Django y la extensión desplegada para recibir una respuesta de Gemini.
 
 ## Firebase Cloud Messaging opcional
 

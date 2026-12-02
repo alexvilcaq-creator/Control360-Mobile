@@ -2,9 +2,11 @@ package com.tecsup.control360mobile.data.remote
 
 import com.google.gson.JsonElement
 import com.google.gson.annotations.SerializedName
+import okhttp3.RequestBody
 import retrofit2.http.Body
 import retrofit2.http.GET
 import retrofit2.http.Headers
+import retrofit2.http.PATCH
 import retrofit2.http.POST
 import retrofit2.http.Path
 import retrofit2.http.Query
@@ -37,6 +39,15 @@ internal interface DjangoApi {
         @Query("mine") assignedToMe: Boolean? = null,
     ): PageDto<OrderDto>
 
+    @POST(API + "orders/")
+    suspend fun createOrder(@Body input: OrderInputDto): OrderDto
+
+    @GET(API + "customers/")
+    suspend fun customers(@Query("search") search: String?, @Query("page") page: Int): PageDto<CustomerDto>
+
+    @GET(API + "reports/")
+    suspend fun report(@Query("start") start: String, @Query("end") end: String): ReportDto
+
     @GET(API + "orders/{id}/")
     suspend fun order(@Path("id") id: Long): OrderDto
 
@@ -55,6 +66,18 @@ internal interface DjangoApi {
     @GET(API + "workers/")
     suspend fun workers(@Query("page") page: Int): PageDto<WorkerDto>
 
+    @GET(API + "accounts/")
+    suspend fun accounts(@Query("page") page: Int): PageDto<StaffAccountDto>
+
+    @PATCH(API + "accounts/{id}/")
+    suspend fun updateRole(@Path("id") id: Long, @Body input: RoleInputDto): StaffAccountDto
+
+    @POST(API + "workers/")
+    suspend fun createWorker(@Body input: StaffInputDto): WorkerDto
+
+    @PATCH(API + "workers/{id}/")
+    suspend fun updateWorker(@Path("id") id: Long, @Body input: StaffInputDto): WorkerDto
+
     @GET(API + "products/")
     suspend fun products(
         @Query("search") search: String?,
@@ -63,6 +86,12 @@ internal interface DjangoApi {
         @Query("page") page: Int,
         @Query("ordering") ordering: String? = null,
     ): PageDto<ProductDto>
+
+    @POST(API + "products/")
+    suspend fun createProduct(@Body input: RequestBody): ProductDto
+
+    @PATCH(API + "products/{id}/")
+    suspend fun updateProduct(@Path("id") id: Long, @Body input: RequestBody): ProductDto
 
     @GET(API + "products/{id}/")
     suspend fun product(@Path("id") id: Long): ProductDto
@@ -215,7 +244,45 @@ internal data class OrderEventDto(
     @SerializedName("created_at") val created: String,
 )
 
-internal data class WorkerDto(val id: Long, val name: String, val role: String, val active: Boolean)
+internal data class OrderInputDto(
+    @SerializedName("request_key") val requestKey: String,
+    val customer: Long,
+    val items: List<OrderLineDto>,
+)
+internal data class OrderLineDto(val product: Long, val quantity: Int)
+internal data class CustomerDto(val id: Long, val name: String, val document: String)
+internal data class WorkerDto(
+    val id: Long,
+    val name: String,
+    val role: String,
+    val active: Boolean,
+    val user: Long,
+    val document: String,
+    val position: String,
+)
+
+internal data class StaffInputDto(val user: Long, val document: String, val position: String)
+internal data class RoleInputDto(val role: String)
+internal data class StaffAccountDto(
+    val id: Long,
+    val username: String,
+    @SerializedName("first_name") val firstName: String,
+    @SerializedName("last_name") val lastName: String,
+    val role: String,
+    @SerializedName("is_active") val active: Boolean,
+)
+internal data class ReportDto(
+    @SerializedName("active_workers") val activeWorkers: Int,
+    val statuses: List<StatusCountDto>,
+    val attendance: AttendanceMetricsDto,
+    @SerializedName("low_stock") val lowStock: List<StockAlertDto>,
+    @SerializedName("top_products") val topProducts: List<SoldProductDto>,
+)
+internal data class AttendanceMetricsDto(val present: Int, val absent: Int, val late: Int)
+internal data class StockAlertDto(
+    val sku: String, val name: String, val stock: Int, @SerializedName("minimum_stock") val minimum: Int,
+)
+internal data class SoldProductDto(val sku: String, val name: String, val quantity: Int)
 internal data class CategoryDto(val id: Long, val name: String)
 internal data class LocationDto(val id: Long, val zone: String, val aisle: String, val shelf: String)
 
@@ -256,6 +323,8 @@ internal data class DashboardDto(
     @SerializedName("paid_count") val paidCount: Int? = null,
     @SerializedName("open_incidents") val openIncidents: Int? = null,
     val assigned: Int? = null,
+    val employed: Int? = null,
+    val late: Int? = null,
 )
 
 internal data class StatusCountDto(val status: String, val count: Int)
@@ -296,6 +365,7 @@ internal data class AttendanceRecordDto(
     @SerializedName("date") val day: String,
     @SerializedName("clock_in") val clockIn: String,
     @SerializedName("clock_out") val clockOut: String?,
+    @SerializedName("late_minutes") val lateMinutes: Int? = null,
 )
 
 internal data class PunchDto(val action: String)
@@ -319,6 +389,6 @@ internal data class AssistantFocusDto(
     @SerializedName("product_ids") val productIds: List<Long>,
 )
 
-internal data class AssistantDto(val answer: String, val model: String)
+internal data class AssistantDto(val answer: String?, val model: String?)
 
 internal data class PushDeviceDto(val token: String, val enabled: Boolean)

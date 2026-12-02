@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
 import androidx.navigation.NavGraphBuilder
@@ -51,6 +52,11 @@ private object Route {
     const val SERVER = "server"
     const val DASHBOARD = "dashboard"
     const val ORDERS = "orders"
+    const val NEW_ORDER = "new-order"
+    const val NEW_PRODUCT = "new-product"
+    const val EDIT_PRODUCT = "edit-product/{id}"
+    const val STAFF = "staff"
+    const val REPORTS = "reports"
     const val INVENTORY = "inventory"
     const val ATTENDANCE = "attendance"
     const val ASSISTANT = "assistant"
@@ -71,6 +77,7 @@ private object Route {
     const val INVENTORY_LIST = "inventory?low={low}"
 
     fun order(id: Long) = "order/$id"
+    fun editProduct(id: Long) = "edit-product/$id"
     fun product(id: Long) = "product/$id"
     fun orders(status: OrderStatus) = "orders?status=${status.code}"
     fun inventoryAlerts() = "inventory?low=true"
@@ -87,7 +94,8 @@ private enum class MainTab(val route: String, val label: String, val icon: Int) 
     ORDERS(Route.ORDERS, "Pedidos", R.drawable.ic_orders),
     INVENTORY(Route.INVENTORY, "Inventario", R.drawable.ic_inventory),
     ASSISTANT(Route.ASSISTANT, "IA", R.drawable.ic_ai),
-    STAFF(Route.ATTENDANCE, "Personal", R.drawable.ic_person),
+    STAFF(Route.STAFF, "Personal", R.drawable.ic_person),
+    DEMO_STAFF(Route.ATTENDANCE, "Personal", R.drawable.ic_person),
     SALES(Route.ORDERS, "Ventas", R.drawable.ic_orders),
     PAYMENTS(Route.PAYMENTS, "Cobros", R.drawable.ic_receipt),
     CATALOG(Route.INVENTORY, "Catálogo", R.drawable.ic_inventory),
@@ -96,8 +104,9 @@ private enum class MainTab(val route: String, val label: String, val icon: Int) 
     INCIDENTS(Route.INCIDENTS, "Incidencias", R.drawable.ic_warning),
 }
 
-private fun Role.tabs() = when (this) {
-    Role.ADMIN -> listOf(MainTab.HOME, MainTab.ORDERS, MainTab.INVENTORY, MainTab.STAFF, MainTab.ASSISTANT)
+private fun Session.tabs() = when (account.role) {
+    Role.ADMIN -> listOf(MainTab.HOME, MainTab.ORDERS, MainTab.INVENTORY,
+        if (isDemo) MainTab.DEMO_STAFF else MainTab.STAFF, MainTab.ASSISTANT)
     Role.SELLER -> listOf(MainTab.HOME, MainTab.SALES, MainTab.PAYMENTS, MainTab.CATALOG, MainTab.MY_SHIFT)
     Role.WAREHOUSE -> listOf(MainTab.HOME, MainTab.PREPARATION, MainTab.INVENTORY, MainTab.INCIDENTS, MainTab.MY_SHIFT)
 }
@@ -185,7 +194,7 @@ private fun OperationsNavigation(
     val nav = rememberNavController()
     val repository = remember(session) { graph.repository(session) }
     val role = session.account.role
-    val tabs = remember(role) { role.tabs() }
+    val tabs = remember(session) { session.tabs() }
     val entry by nav.currentBackStackEntryAsState()
     val route = entry?.destination?.route?.substringBefore('?') ?: Route.DASHBOARD
     val tabRoute = when {
@@ -211,6 +220,10 @@ private fun OperationsNavigation(
             } else {
                 Header(
                     when (route) {
+                        Route.NEW_ORDER -> "Pedidos"
+                        Route.NEW_PRODUCT, Route.EDIT_PRODUCT -> "Inventario"
+                        Route.STAFF -> "Personal"
+                        Route.REPORTS -> "Reportes"
                         Route.ORDER -> "Detalle del pedido"
                         Route.PRODUCT -> "Ficha del producto"
                         Route.SCANNER -> "Lector de códigos"
@@ -255,9 +268,44 @@ private fun OperationsNavigation(
                     scanner = { nav.navigate(Route.SCANNER) },
                     payments = { if (role.canUsePayments) nav.main(Route.PAYMENTS) },
                     incidents = { if (role.canUseIncidents) nav.main(Route.INCIDENTS) },
+                    createOrder = ({ nav.navigate(Route.NEW_ORDER) }).takeIf { !session.isDemo && role.canCreateOrders },
+                    staff = ({ nav.navigate(Route.STAFF) }).takeIf { !session.isDemo && role == Role.ADMIN },
+                    reports = ({ nav.navigate(Route.REPORTS) }).takeIf { !session.isDemo && role == Role.ADMIN },
                 )
             }
-            orderLists(repository, role) { nav.navigate(Route.order(it)) }
+            val createOrder: (() -> Unit)? = if (!session.isDemo && role.canCreateOrders) {
+                { nav.navigate(Route.NEW_ORDER) }
+            } else null
+            orderLists(repository, role, createOrder) { nav.navigate(Route.order(it)) }
+            if (createOrder != null) composable(Route.NEW_ORDER) {
+                val order: NewOrderViewModel = viewModel { NewOrderViewModel(repository, createSavedStateHandle()) }
+                val customers: OrderCustomersViewModel = viewModel { OrderCustomersViewModel(repository) }
+                val products: OrderProductsViewModel = viewModel { OrderProductsViewModel(repository) }
+                NewOrderScreen(order, customers, products) { id ->
+                    nav.navigate(Route.order(id)) { popUpTo(Route.NEW_ORDER) { inclusive = true } }
+                }
+            }
+            if (role == Role.ADMIN && !session.isDemo) {
+                composable(Route.STAFF) {
+                    val state: StaffViewModel = viewModel { StaffViewModel(repository) }
+                    StaffScreen(state, session.account.id) { nav.navigate(Route.ATTENDANCE) }
+                }
+                composable(Route.REPORTS) {
+                    val state: ReportsViewModel = viewModel { ReportsViewModel(repository) }
+                    ReportsScreen(state)
+                }
+                composable(Route.NEW_PRODUCT) {
+                    val state: ProductEditorViewModel = viewModel { ProductEditorViewModel(repository, null) }
+                    ProductEditorScreen(state) { id ->
+                        nav.navigate(Route.product(id)) { popUpTo(Route.NEW_PRODUCT) { inclusive = true } }
+                    }
+                }
+                composable(Route.EDIT_PRODUCT, arguments = listOf(navArgument("id") { type = NavType.LongType })) {
+                    val id = checkNotNull(it.arguments).getLong("id")
+                    val state: ProductEditorViewModel = viewModel { ProductEditorViewModel(repository, id) }
+                    ProductEditorScreen(state) { nav.popBackStack() }
+                }
+            }
             composable(Route.ORDER, arguments = listOf(navArgument("id") { type = NavType.LongType })) {
                 val id = checkNotNull(it.arguments).getLong("id")
                 val state: OrderViewModel = viewModel { OrderViewModel(repository, id, role) }
@@ -282,15 +330,18 @@ private fun OperationsNavigation(
                     open = { nav.navigate(Route.product(it)) },
                     scanner = { nav.navigate(Route.SCANNER) },
                     warehouseMap = openMap,
+                    createProduct = ({ nav.navigate(Route.NEW_PRODUCT) }).takeIf { role == Role.ADMIN && !session.isDemo },
                 )
             }
             composable(Route.PRODUCT, arguments = listOf(navArgument("id") { type = NavType.LongType })) {
                 val id = checkNotNull(it.arguments).getLong("id")
                 val state: ProductViewModel = viewModel { ProductViewModel(repository, id) }
+                LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { state.refresh() }
                 ProductDetailScreen(
                     state, role,
                     if (role.canUseIncidents) ({ product -> nav.navigate(Route.incidents(product)) }) else null,
                     onWarehouseMap = { location -> nav.navigate(Route.warehouseMap(location)) },
+                    editProduct = ({ nav.navigate(Route.editProduct(id)) }).takeIf { role == Role.ADMIN && !session.isDemo },
                 )
             }
             composable(Route.SCANNER) {
@@ -385,12 +436,14 @@ private fun NavGraphBuilder.locationMaps(
     }
 }
 
-private fun NavGraphBuilder.orderLists(repository: Control360Repository, role: Role, open: (Long) -> Unit) {
+private fun NavGraphBuilder.orderLists(
+    repository: Control360Repository, role: Role, create: (() -> Unit)?, open: (Long) -> Unit,
+) {
     @Composable
     fun OrderList(status: OrderStatus? = null, assigned: Boolean = false) {
         val state: OrdersViewModel = viewModel { OrdersViewModel(repository, status, assigned) }
         LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { state.resume() }
-        OrdersScreen(state, role, open)
+        OrdersScreen(state, role, open, create = create)
     }
     composable(
         Route.ORDER_LIST,

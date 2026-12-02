@@ -14,6 +14,8 @@ internal fun serverUrl(input: String): HttpUrl {
     return if (value.encodedPath.endsWith("/")) value else value.newBuilder().addPathSegment("").build()
 }
 
+internal const val DEFAULT_ASSISTANT_PATH = "api/v1/mobile/assistant/"
+
 internal fun assistantPath(input: String): String {
     val path = input.trim().trimStart('/')
     if (path.isEmpty()) return ""

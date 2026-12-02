@@ -34,9 +34,8 @@ internal fun AssistantScreen(
     val list = rememberLazyListState()
     val keyboardVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
     var question by rememberSaveable { mutableStateOf("") }
-    val configured = !demo && path.isNotBlank()
     val example = when (state.scope) {
-        AiScope.INVENTORY -> "¿Qué productos necesitan reposición?"
+        AiScope.INVENTORY -> "¿Qué productos tienen poco stock y necesitan reposición?"
         AiScope.ORDERS -> "¿Qué pedidos deberían prepararse primero?"
         AiScope.WAREHOUSE -> "Resume la situación del almacén."
     }
@@ -57,13 +56,11 @@ internal fun AssistantScreen(
                     R.drawable.art_assistant, R.drawable.ic_ai, compact = state.messages.isNotEmpty(),
                 )
             }
-            if (!configured) {
+            if (demo) {
                 StatePanel(
-                    "Configuración pendiente",
-                    if (demo) "El asistente necesita una sesión real y el servicio Gemini habilitado en el servidor."
-                    else "Habilita la extensión de Gemini en el servidor y registra su ruta en el perfil.",
-                    R.drawable.ic_ai, Sky, "Ver configuración".takeUnless { demo },
-                    configure.takeUnless { demo },
+                    "Disponible con una cuenta conectada",
+                    "Inicia sesión en el servidor de tu tienda para consultar sus pedidos o existencias.",
+                    R.drawable.ic_ai,
                 )
             } else {
                 FilterRow {

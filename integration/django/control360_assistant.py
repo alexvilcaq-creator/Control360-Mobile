@@ -5,17 +5,17 @@ import re
 from urllib.error import HTTPError, URLError
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
-from django.db.models import F
 from rest_framework import serializers
-from rest_framework.decorators import api_view, parser_classes, throttle_classes
+from rest_framework.decorators import api_view, authentication_classes, parser_classes, permission_classes, throttle_classes
 from rest_framework.parsers import JSONParser
+from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.throttling import UserRateThrottle
 
+from accounts.permissions import APISessionAuthentication, role_for
 from pedidos.models import Order
 from pedidos.views import visible_orders
-from productos.models import Product
-from reportes.views import distribution
+from reportes.views import available_products, distribution, low_stock
 
 MAX_ITEMS = 24
 SYSTEM_PROMPT = (
@@ -56,12 +56,11 @@ class AssistantRequest(serializers.Serializer):
 
 
 def _products_data(focused_ids):
-    products = Product.objects.filter(is_active=True)
-    alerts = products.filter(stock__lte=F("minimum_stock")).order_by("stock", "id")
-    columns = ("id", "sku", "name", "stock", "minimum_stock")
+    alerts = low_stock().order_by("stock", "id")
+    columns = ("sku", "name", "stock", "minimum_stock")
 
     return {
-        "total_activos": products.count(),
+        "total_activos": available_products().count(),
         "total_stock_bajo": alerts.count(),
         "reposicion_por_existencia": list(alerts.values(*columns)[:MAX_ITEMS]),
         "productos_enfocados": list(alerts.filter(pk__in=focused_ids).values(*columns)[:12]),
@@ -78,8 +77,13 @@ def _orders_data(user, focused_ids):
         "pedidos_pendientes_mas_antiguos": [
             _order_context(row) for row in pending.values(*columns)[:MAX_ITEMS]
         ],
+        "pedidos_recientes": [
+            _order_context(row) for row in visible.exclude(status=Order.Status.PENDING)
+            .order_by("-created_at", "-id").values(*columns)[:12]
+        ],
         "pedidos_enfocados": [
-            _order_context(row) for row in pending.filter(pk__in=focused_ids).values(*columns)[:12]
+            _order_context(row) for row in visible.filter(pk__in=focused_ids)
+            .order_by("-created_at", "-id").values(*columns)[:12]
         ],
     }
 
@@ -115,10 +119,13 @@ def _gemini_answer(model, key, content):
 
 
 @api_view(["POST"])
+@authentication_classes([APISessionAuthentication])
+@permission_classes([IsAuthenticated])
 @parser_classes([JSONParser])
 @throttle_classes([AssistantThrottle])
 def assistant(request):
-    # The backend's default DRF SessionAuthentication and IsAuthenticated remain in force.
+    if role_for(request.user) not in {"admin", "seller", "warehouse"}:
+        return Response({"detail": "Tu cuenta no tiene acceso a Vendia IA."}, status=403)
     serializer = AssistantRequest(data=request.data)
     serializer.is_valid(raise_exception=True)
     key = os.environ.get("CONTROL360_GEMINI_KEY", "").strip()
@@ -136,7 +143,12 @@ def assistant(request):
     try:
         answer = _gemini_answer(model, key, context)
     except HTTPError as error:
+        provider_status = error.code
         error.close()
+        if provider_status in (401, 403, 404):
+            return Response({"detail": "Revisa la clave y el modelo de Gemini en el servidor."}, status=424)
+        if provider_status == 429:
+            return Response({"detail": "Gemini alcanzó su límite de solicitudes. Intenta más tarde."}, status=429)
         return Response({"detail": "Gemini no pudo procesar la consulta."}, status=502)
     except (URLError, OSError, ValueError, TypeError, AttributeError):
         return Response({"detail": "Gemini no respondió en el formato esperado."}, status=502)
