@@ -22,6 +22,7 @@ scanner = "4.3.0"
 glance = "1.1.1"
 work = "2.11.1"
 firebaseMessaging = "25.0.2"
+firebaseBom = "34.7.0"
 googleServices = "4.4.4"
 coil = "3.3.0"
 mapsCompose = "6.10.0"
@@ -33,6 +34,9 @@ google-maps-compose = { module = "com.google.maps.android:maps-compose", version
 zxing-embedded = { module = "com.journeyapps:zxing-android-embedded", version.ref = "scanner" }
 androidx-glance-appwidget = { module = "androidx.glance:glance-appwidget", version.ref = "glance" }
 androidx-work-runtime = { module = "androidx.work:work-runtime-ktx", version.ref = "work" }
+firebase-bom = { module = "com.google.firebase:firebase-bom", version.ref = "firebaseBom" }
+firebase-auth = { module = "com.google.firebase:firebase-auth" }
+firebase-firestore = { module = "com.google.firebase:firebase-firestore" }
 firebase-messaging = { module = "com.google.firebase:firebase-messaging", version.ref = "firebaseMessaging" }
 
 androidx-navigation-compose = { module = "androidx.navigation:navigation-compose", version.ref = "navigation" }
