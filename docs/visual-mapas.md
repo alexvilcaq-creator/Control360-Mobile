@@ -61,5 +61,6 @@ Vendia muestra la brújula azul con la caja naranja de la referencia, recreada c
 2. Toca un estante y consulta los productos que le corresponden. Usa dos dedos para acercar o alejar el plano y arrástralo para recorrerlo. También hay controles de zoom y de restablecimiento.
 3. En la demostración busca `BEB-002` y toca **Agua mineral · 625 ml**. Se resalta el estante **B2 · E1** y se muestra su contenido. En una sesión real busca un SKU de tu catálogo.
 4. Para ir al plano desde un producto con ubicación, abre su ficha y toca **Ver estante en el mapa**.
+5. En un pedido, Almacén y Administración pueden tocar **Ver en el mapa** debajo de un producto. **Compartir lista de preparación** genera un texto con el código del pedido, los productos, las cantidades y sus estantes.
 
 El plano agrupa los registros de `GET api/v1/locations/` por zona. Cruza el ID del estante con el campo `location` de todas las páginas de `GET api/v1/products/`. Por ejemplo, la zona B con pasillo `02` se rotula `B2` dentro del plano y el estante conserva su código. Recepción, preparación, despacho y entrada orientan el esquema. La distribución es ilustrativa. Registra las ubicaciones reales en Control360 web para que aparezcan en Android.

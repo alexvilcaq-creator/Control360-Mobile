@@ -1,5 +1,6 @@
 package com.tecsup.control360mobile.ui.screens
 
+import android.content.Intent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
@@ -13,6 +14,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -108,7 +110,7 @@ private fun OrderCard(order: Order, open: () -> Unit) {
 }
 
 @Composable
-internal fun OrderDetailScreen(viewModel: OrderViewModel, modifier: Modifier = Modifier) {
+internal fun OrderDetailScreen(viewModel: OrderViewModel, locateItem: (OrderItem) -> Unit, modifier: Modifier = Modifier) {
     val state by viewModel.detail.collectAsStateWithLifecycle()
     val workers by viewModel.workers.collectAsStateWithLifecycle()
     var confirm by rememberSaveable { mutableStateOf<OrderAction?>(null) }
@@ -117,6 +119,8 @@ internal fun OrderDetailScreen(viewModel: OrderViewModel, modifier: Modifier = M
     var voidPayment by rememberSaveable { mutableStateOf(false) }
     val order = (state.content as? Content.Ready)?.data
     val canUsePayments = viewModel.role.canUsePayments
+    val canPrepare = viewModel.role != Role.SELLER
+    val context = LocalContext.current
     ScreenColumn(modifier) {
         ContentPanel(state.content, viewModel::refresh) { order, cachedAt ->
             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -143,16 +147,18 @@ internal fun OrderDetailScreen(viewModel: OrderViewModel, modifier: Modifier = M
                     Panel {
                         order.items.forEachIndexed { index, line ->
                             if (index > 0) HorizontalDivider(Modifier.padding(vertical = 10.dp), color = Border)
-                            Row(horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) {
-                                ProductPicture(null, null, Modifier.size(42.dp))
-                                Column(Modifier.weight(1f)) {
-                                    Text(line.name, style = MaterialTheme.typography.titleSmall)
-                                    Text(
-                                        listOfNotNull(line.sku, line.location.takeUnless { viewModel.role == Role.SELLER }).joinToString(" · "),
-                                        color = Mist, style = MaterialTheme.typography.bodySmall,
-                                    )
+                            OrderProductLine(line, canPrepare) { locateItem(line) }
+                        }
+                        if (canPrepare) {
+                            HorizontalDivider(Modifier.padding(top = 6.dp), color = Border)
+                            TextButton({
+                                val share = Intent(Intent.ACTION_SEND).apply {
+                                    type = "text/plain"
+                                    putExtra(Intent.EXTRA_TEXT, order.preparationList())
                                 }
-                                Tag("${line.quantity} u.", Sky, dot = false)
+                                context.startActivity(Intent.createChooser(share, "Compartir lista de preparación"))
+                            }) {
+                                Text("Compartir lista de preparación")
                             }
                         }
                     }
@@ -244,6 +250,36 @@ internal fun OrderDetailScreen(viewModel: OrderViewModel, modifier: Modifier = M
         VoidPaymentDialog(payment, { voidPayment = false }) { reason ->
             voidPayment = false
             viewModel.voidPayment(reason)
+        }
+    }
+}
+
+@Composable
+private fun OrderProductLine(item: OrderItem, showLocation: Boolean, onLocate: () -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) {
+        ProductPicture(null, null, Modifier.size(42.dp))
+        Column(Modifier.weight(1f)) {
+            Text(item.name, style = MaterialTheme.typography.titleSmall)
+            Text(item.sku, color = Mist, style = MaterialTheme.typography.bodySmall)
+        }
+        Tag("${item.quantity} u.", Sky, dot = false)
+    }
+    if (showLocation) {
+        val location = item.locationLabel
+        if (location != null) {
+            TextButton(
+                onLocate, Modifier.fillMaxWidth(), contentPadding = PaddingValues(vertical = 8.dp),
+            ) {
+                Glyph(R.drawable.ic_location, tint = Sky)
+                Spacer(Modifier.width(8.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(location, color = Mist, style = MaterialTheme.typography.bodySmall)
+                    Text("Ver en el mapa", style = MaterialTheme.typography.labelLarge)
+                }
+                Glyph(R.drawable.ic_next, tint = Emerald)
+            }
+        } else {
+            Text("Sin ubicación asignada", Modifier.padding(top = 8.dp), color = Mist, style = MaterialTheme.typography.bodySmall)
         }
     }
 }

@@ -159,6 +159,26 @@ class DemoNavigationTest {
         shelf.assertIsSelected()
     }
 
+    @Test
+    fun warehouseOrderLinksEachProductToItsOwnShelf() {
+        enterDemo("Almacén")
+        waitFor("Panel de almacén")
+        click("Preparación")
+        openRow("PED-1084")
+        waitFor("Productos y cantidades")
+        compose.onNodeWithText("Compartir lista de preparación").assertExists()
+
+        val shelfLabels = listOf("Zona A · Pasillo 01 · Estante E2", "Zona C · Pasillo 01 · Estante E3")
+        for ((label, name) in shelfLabels.zip(listOf("Estante A1 · E2", "Estante C1 · E3"))) {
+            clickInColumn(label)
+            waitFor(name)
+            compose.onNodeWithText(name).assertIsDisplayed()
+            compose.onNodeWithContentDescription(label).assertIsSelected()
+            back()
+            waitFor("Productos y cantidades")
+        }
+    }
+
     private fun enterDemo(role: String) {
         waitFor("Usuario o correo")
         clickInColumn("Probar con datos de ejemplo")

@@ -155,7 +155,7 @@ internal class DemoStore {
         )
     }
 
-    private fun Product.toLine(quantity: Int) = OrderItem(id, sku, name, quantity, location)
+    private fun Product.toLine(quantity: Int) = OrderItem(id, sku, name, quantity, location, location?.let { demoLocations[it] })
 }
 
 internal class DemoOperations(

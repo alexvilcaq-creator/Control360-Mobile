@@ -63,7 +63,7 @@ internal fun WarehousePlan(
 ) {
     val plan = remember(locations) { WarehousePlanLayout(locations) }
     var storedCamera by rememberSaveable(stateSaver = CameraSaver) { mutableStateOf(WarehouseCamera()) }
-    var appliedFocus by rememberSaveable { mutableIntStateOf(-1) }
+    var appliedFocus by rememberSaveable { mutableIntStateOf(0) }
     Box(modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
         BoxWithConstraints(Modifier.widthIn(max = 545.dp).fillMaxWidth()) {
             val ratio = (plan.height / plan.width).coerceIn(0.9f, 1.35f)
@@ -81,8 +81,9 @@ internal fun WarehousePlan(
 
             LaunchedEffect(plan, focusRequest, selectedId) {
                 if (appliedFocus == focusRequest) return@LaunchedEffect
-                val shelf = plan.zones.asSequence().flatMap { it.shelves.asSequence() }.firstOrNull { it.location.id == selectedId }
-                if (shelf != null) storedCamera = camera.focus(plan, viewport, shelf.bounds.center)
+                val shelf = plan.zones.asSequence().flatMap { it.shelves.asSequence() }
+                    .firstOrNull { it.location.id == selectedId } ?: return@LaunchedEffect
+                storedCamera = camera.focus(plan, viewport, shelf.bounds.center)
                 appliedFocus = focusRequest
             }
 

@@ -204,6 +204,7 @@ internal data class OrderItemDto(
     val name: String,
     val quantity: Int,
     val location: String?,
+    @SerializedName("location_detail") val locationDetail: LocationDto? = null,
 )
 
 internal data class OrderEventDto(

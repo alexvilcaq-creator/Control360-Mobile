@@ -34,7 +34,7 @@ internal fun WarehouseMapScreen(viewModel: WarehouseMapViewModel, demo: Boolean,
     val selected = byId[selection]
     val listState = rememberLazyListState()
     val focus = LocalFocusManager.current
-    var focusRequest by rememberSaveable { mutableIntStateOf(0) }
+    var focusRequest by rememberSaveable { mutableIntStateOf(if (viewModel.opensAtShelf) 1 else 0) }
     var returningFromProduct by rememberSaveable { mutableStateOf(false) }
     val showProduct: (Long) -> Unit = { id ->
         returningFromProduct = true
@@ -85,6 +85,11 @@ internal fun WarehouseMapScreen(viewModel: WarehouseMapViewModel, demo: Boolean,
                 else -> item("search-status") { ContentPanel(data, viewModel::loadCatalog) { _, _ -> } }
             }
         } else {
+            if (viewModel.opensAtShelf && locationState is Content.Ready && selected == null) {
+                item("shelf-unavailable") {
+                    InfoLine("El estante solicitado no aparece en el plano. Busca el producto por nombre o SKU.", tint = Amber)
+                }
+            }
             if (selected != null) {
                 item("selected") {
                     Panel(color = PanelHigh, padding = 10.dp) {

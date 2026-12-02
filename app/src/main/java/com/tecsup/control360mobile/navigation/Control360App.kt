@@ -1,5 +1,6 @@
 package com.tecsup.control360mobile.navigation
 
+import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -61,7 +62,7 @@ private object Route {
     const val SETTINGS = "settings"
     const val WORK_SITES = "work-sites"
     const val WAREHOUSE_MAP = "warehouse-map"
-    const val WAREHOUSE_MAP_LOCATION = "$WAREHOUSE_MAP?location={location}"
+    const val WAREHOUSE_MAP_LOCATION = "$WAREHOUSE_MAP?location={location}&label={label}"
     const val PAYMENTS = "payments"
     const val INCIDENTS = "incidents"
     const val INCIDENT_LIST = "incidents?product={product}"
@@ -74,7 +75,11 @@ private object Route {
     fun orders(status: OrderStatus) = "orders?status=${status.code}"
     fun inventoryAlerts() = "inventory?low=true"
     fun incidents(productId: Long) = "incidents?product=$productId"
-    fun warehouseMap(locationId: Long) = "$WAREHOUSE_MAP?location=$locationId"
+    fun warehouseMap(locationId: Long?, label: String? = null): String = when {
+        locationId != null && locationId > 0L -> "$WAREHOUSE_MAP?location=$locationId"
+        label != null -> "$WAREHOUSE_MAP?label=${Uri.encode(label)}"
+        else -> WAREHOUSE_MAP
+    }
 }
 
 private enum class MainTab(val route: String, val label: String, val icon: Int) {
@@ -256,7 +261,9 @@ private fun OperationsNavigation(
             composable(Route.ORDER, arguments = listOf(navArgument("id") { type = NavType.LongType })) {
                 val id = checkNotNull(it.arguments).getLong("id")
                 val state: OrderViewModel = viewModel { OrderViewModel(repository, id, role) }
-                OrderDetailScreen(state)
+                OrderDetailScreen(state, locateItem = { item ->
+                    nav.navigate(Route.warehouseMap(item.locationDetail?.id, item.locationLabel))
+                })
             }
             if (role.canUsePayments) composable(Route.PAYMENTS) {
                 val state: PaymentsViewModel = viewModel { PaymentsViewModel(repository) }
@@ -349,10 +356,10 @@ private fun NavGraphBuilder.locationMaps(
     openProduct: (Long) -> Unit,
 ) {
     @Composable
-    fun MapDestination(locationId: Long? = null) {
+    fun MapDestination(locationId: Long? = null, locationLabel: String? = null) {
         LocationsScreen(
             plan = {
-                val state: WarehouseMapViewModel = viewModel { WarehouseMapViewModel(repository, locationId) }
+                val state: WarehouseMapViewModel = viewModel { WarehouseMapViewModel(repository, locationId, locationLabel) }
                 WarehouseMapScreen(state, session.isDemo, openProduct)
             },
             sites = {
@@ -366,9 +373,15 @@ private fun NavGraphBuilder.locationMaps(
     composable(Route.WORK_SITES) { MapDestination() }
     composable(
         Route.WAREHOUSE_MAP_LOCATION,
-        arguments = listOf(navArgument("location") { type = NavType.LongType; defaultValue = 0L }),
+        arguments = listOf(
+            navArgument("location") { type = NavType.LongType; defaultValue = 0L },
+            navArgument("label") { type = NavType.StringType; nullable = true; defaultValue = null },
+        ),
     ) {
-        MapDestination(it.arguments?.getLong("location")?.takeIf { id -> id > 0L })
+        MapDestination(
+            it.arguments?.getLong("location")?.takeIf { id -> id > 0L },
+            it.arguments?.getString("label"),
+        )
     }
 }
 

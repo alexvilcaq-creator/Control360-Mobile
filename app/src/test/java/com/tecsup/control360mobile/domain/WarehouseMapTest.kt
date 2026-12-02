@@ -12,6 +12,30 @@ import org.junit.Test
 
 class WarehouseMapTest {
     @Test
+    fun preparationListIncludesOnlyPickingDetailsAndSupportsLegacyLocations() {
+        val shelf = WarehouseLocation(40, "A", "01", "E2")
+        val order = Order(
+            42, "Cliente de prueba", "Ventas", null, OrderStatus.ACCEPTED, "12.95", "", "",
+            items = listOf(
+                OrderItem(1, "ABA-001", "Arroz", 2, "A / 01 / E2", shelf),
+                OrderItem(2, "LIM-001", "Detergente", 1, "C · 01 · E3"),
+                OrderItem(3, "BEB-004", "Agua", 1, null),
+            ),
+        )
+
+        val list = order.preparationList()
+        assertTrue(list.contains("PED-0042"))
+        assertTrue(list.contains("2 u. · Arroz (ABA-001)\nZona A · Pasillo 01 · Estante E2"))
+        assertTrue(list.contains("C · 01 · E3"))
+        assertTrue(list.contains("Sin ubicación asignada"))
+        assertFalse(list.contains(order.customer))
+        assertFalse(list.contains(order.total))
+        assertTrue(shelf.matchesLabel("A / 01 / E2"))
+        assertTrue(shelf.matchesLabel("A · 01 · E2"))
+        assertFalse(shelf.matchesLabel("C / 01 / E2"))
+    }
+
+    @Test
     fun catalogJoinsByIdAndFindsNamesAndExactSkus() {
         val tea = WarehouseProduct(10, "Té frío", "BEB-010", 6, 701, "B / 2 / E1")
         val sugar = WarehouseProduct(12, "Azúcar", "ABA-012", 19, 702, "C / 2 / E1")

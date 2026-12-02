@@ -15,7 +15,7 @@ internal fun <T, R> PageDto<T>.toModel(convert: (T) -> R) =
 internal fun OrderDto.toModel(role: Role) = Order(
     id, customer, seller, assignee, OrderStatus.fromCode(status), total, created, updated,
     OrderAction.entries.filter { it.code in actions && it.allows(role) },
-    items.orEmpty().map { OrderItem(it.productId, it.sku, it.name, it.quantity, it.location) },
+    items.orEmpty().map { OrderItem(it.productId, it.sku, it.name, it.quantity, it.location, it.locationDetail?.toModel()) },
     history.orEmpty().map { OrderEvent(it.id, OrderStatus.fromCode(it.status), it.actor, it.note, it.created) },
     payment?.takeIf { role.canUsePayments }?.toModel(),
 )

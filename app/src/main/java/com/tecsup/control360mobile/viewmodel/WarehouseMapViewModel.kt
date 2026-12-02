@@ -22,7 +22,9 @@ import kotlinx.coroutines.withContext
 internal class WarehouseMapViewModel(
     private val repository: Control360Repository,
     initialLocation: Long?,
+    private val initialLocationLabel: String? = null,
 ) : ViewModel() {
+    val opensAtShelf = initialLocation != null || initialLocationLabel != null
     private val _locations = MutableStateFlow<Content<List<WarehouseLocation>>>(Content.Loading)
     val locations = _locations.asStateFlow()
     private val _catalog = MutableStateFlow<Content<WarehouseCatalog>>(Content.Loading)
@@ -52,12 +54,16 @@ internal class WarehouseMapViewModel(
         if (locationsJob?.isActive == true) return
         _locations.value = Content.Loading
         locationsJob = viewModelScope.launch {
-            _locations.value = attempt {
+            val result = attempt {
                 withContext(Dispatchers.Default) {
                     val result = repository.warehouseLocations()
                     Read(result.value.distinctBy(WarehouseLocation::id), result.cachedAt)
                 }
             }.toContent()
+            if (result is Content.Ready && _selectedId.value == null && initialLocationLabel != null) {
+                _selectedId.value = result.data.singleOrNull { it.matchesLabel(initialLocationLabel) }?.id
+            }
+            _locations.value = result
         }
     }
 

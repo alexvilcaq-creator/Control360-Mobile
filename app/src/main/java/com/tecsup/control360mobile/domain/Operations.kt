@@ -75,7 +75,19 @@ data class OrderItem(
     val name: String,
     val quantity: Int,
     val location: String?,
-)
+    val locationDetail: WarehouseLocation? = null,
+) {
+    internal val locationLabel: String? get() = locationDetail?.label ?: location?.trim()?.takeIf(String::isNotEmpty)
+}
+
+internal fun Order.preparationList(): String = buildString {
+    appendLine("Lista de preparación · $code")
+    items.forEach { item ->
+        appendLine()
+        appendLine("${item.quantity} u. · ${item.name} (${item.sku})")
+        appendLine(item.locationLabel ?: "Sin ubicación asignada")
+    }
+}.trimEnd()
 
 data class OrderEvent(
     val id: Long,
