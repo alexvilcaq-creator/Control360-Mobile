@@ -56,11 +56,38 @@ service cloud.firestore {
         numericId(id, request.resource.data.id) && label(request.resource.data.name, 100);
     }
 
+    function locationPart(value) {
+      return value.lower().replace('%', '%25').replace('~', '%7e').replace('/', '%2f');
+    }
+
+    function locationClaim(key) {
+      return /databases/$(database)/documents/ubicacionesClaves/$(key);
+    }
+
+    function validLocation(data, id) {
+      return fields(data, ['id', 'zone', 'aisle', 'shelf', 'key']) && numericId(id, data.id) &&
+        label(data.zone, 30) && label(data.aisle, 30) && label(data.shelf, 30) &&
+        data.key == locationPart(data.zone) + '~' + locationPart(data.aisle) + '~' + locationPart(data.shelf) &&
+        getAfter(locationClaim(data.key)).data.locationId == data.id;
+    }
+
     match /ubicaciones/{id} {
       allow read: if isStaff();
-      allow create: if isActiveAdmin() && fields(request.resource.data, ['id', 'zone', 'aisle', 'shelf']) &&
-        numericId(id, request.resource.data.id) && label(request.resource.data.zone, 30) &&
-        label(request.resource.data.aisle, 30) && label(request.resource.data.shelf, 30);
+      allow create: if isActiveAdmin() && validLocation(request.resource.data, id);
+      allow update: if isActiveAdmin() && validLocation(request.resource.data, id) &&
+        (resource.data.get('key', '') in ['', request.resource.data.key] ||
+          !existsAfter(locationClaim(resource.data.key)));
+    }
+
+    match /ubicacionesClaves/{key} {
+      function locationPath(locationId) {
+        return /databases/$(database)/documents/ubicaciones/$(string(locationId));
+      }
+      allow get: if isActiveAdmin();
+      allow create: if isActiveAdmin() && fields(request.resource.data, ['locationId']) &&
+        request.resource.data.locationId is int &&
+        getAfter(locationPath(request.resource.data.locationId)).data.key == key;
+      allow delete: if isActiveAdmin() && getAfter(locationPath(resource.data.locationId)).data.key != key;
     }
 
     function validProduct(data, id) {

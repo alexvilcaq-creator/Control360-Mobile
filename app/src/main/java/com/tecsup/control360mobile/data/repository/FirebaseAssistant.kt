@@ -213,6 +213,8 @@ private val PLAN_INSTRUCTIONS = """
     Solo ORDERS, PREPARATION, PAYMENTS, INCIDENTS y ATTENDANCE permiten filtrar por fecha. Para un día usa la misma fecha en ambos extremos.
     El stock actual se consulta en INVENTORY. Para reposición usa LOW y LIST. LOCATION muestra dónde están los productos
     seleccionados por nombre, SKU o filtro. Para los estantes registrados sin mencionar un producto usa LOCATIONS.
+    Para saber dónde recoger los productos de un pedido, usa ORDERS con detail LOCATION y su código en term.
+    Para ubicar los artículos de los pedidos por preparar, usa PREPARATION con detail LOCATION.
     Para pedidos completados usa ORDERS con estado delivered. Los importes cobrados se consultan en PAYMENTS.
     Fechas de pedidos, cobros e incidencias se refieren al registro. Los estados son actuales.
     El personal, turnos y asistencia se consultan en forma agregada, sin nombres ni otros datos personales.

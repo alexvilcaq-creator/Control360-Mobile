@@ -22,6 +22,7 @@ internal class AssistantQueries(
     private val attendance: suspend () -> List<AttendanceRecord>,
     private val staff: suspend () -> List<StaffAccount>,
     private val schedules: suspend () -> AssistantSchedules,
+    private val locateItems: suspend (List<OrderItem>) -> List<OrderItem> = { it },
 ) {
     suspend fun read(plan: List<AssistantQuery>): List<AssistantSection> {
         // Check every operation before starting any read, including mixed requests.
@@ -98,13 +99,14 @@ internal class AssistantQueries(
             limitNotice(matches.size, visible.size), visible.map { AssistantLink.Shelf(it.id, it.label, "Ver ${it.label} en el mapa") })
     }
 
-    private fun orders(query: AssistantQuery, orders: List<Order>): AssistantSection {
+    private suspend fun orders(query: AssistantQuery, orders: List<Order>): AssistantSection {
         val selected = orders.filter { order ->
             (query.state == null || query.state == order.status.code) &&
                 (query.term.matches(order.code) || order.items.any { query.term.matches(it.name, it.sku) })
         }
         val period = query.period(selected) { it.created.operationDay() }
         val matching = period.records
+        if (query.detail == AssistantDetail.LOCATION) return orderPickup(query, matching, period.note)
         val title = if (role == Role.WAREHOUSE) "Mis pedidos asignados" else "Pedidos"
         if (matching.isEmpty()) return emptySection(title, period.note)
         val groups = matching.groupingBy(Order::status).eachCount()
@@ -127,12 +129,13 @@ internal class AssistantQueries(
         }, visible.map { AssistantLink.Order(it.id, "Abrir ${it.code}") })
     }
 
-    private fun preparation(query: AssistantQuery, orders: List<Order>): AssistantSection {
+    private suspend fun preparation(query: AssistantQuery, orders: List<Order>): AssistantSection {
         val pending = orders.filter { it.status == OrderStatus.ACCEPTED || it.status == OrderStatus.PREPARING }
         val period = query.period(pending) { it.created.operationDay() }
         val orderLines = period.records.filter { order ->
             query.term.matches(order.code) || order.items.any { query.term.matches(it.name, it.sku) }
         }
+        if (query.detail == AssistantDetail.LOCATION) return orderPickup(query, orderLines, period.note)
         val byProduct = orderLines.flatMap { order ->
             order.items.filter { query.term.matches(order.code) || query.term.matches(it.name, it.sku) }
         }.groupBy(OrderItem::productId).values.sortedByDescending { items -> items.sumOf { it.quantity.toLong() } }
@@ -147,6 +150,26 @@ internal class AssistantQueries(
             }
             addAll(limitNotice(byProduct.size, visible.size))
         }, orderLines.take(3).map { AssistantLink.Order(it.id, "Abrir ${it.code}") })
+    }
+
+    private suspend fun orderPickup(query: AssistantQuery, orders: List<Order>, period: String?): AssistantSection {
+        val title = "Dónde recoger los productos"
+        val entries = orders.flatMap { order ->
+            order.items.filter { query.term.matches(order.code) || query.term.matches(it.name, it.sku) }
+                .map { order.code to it }
+        }
+        if (entries.isEmpty()) return emptySection(title, period)
+        val visible = entries.take(DETAIL_LIMIT)
+        val located = locateItems(visible.map { it.second })
+        return AssistantSection(title, buildList {
+            period?.let(::add)
+            visible.zip(located).forEach { (entry, item) ->
+                add("${entry.first} · ${item.name} (${item.sku}) · ${item.quantity} u. · ${item.locationLabel ?: "Sin ubicación asignada"}")
+            }
+            addAll(limitNotice(entries.size, visible.size))
+        }, located.mapNotNull(OrderItem::locationDetail).distinctBy(WarehouseLocation::id).map {
+            AssistantLink.Shelf(it.id, it.label, "Ver ${it.label} en el mapa")
+        })
     }
 
     private fun payments(query: AssistantQuery, payments: List<Payment>): AssistantSection {

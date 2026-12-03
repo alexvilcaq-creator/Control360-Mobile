@@ -49,6 +49,7 @@ private fun ProductForm(data: ProductEditorData, busy: Boolean, allowSave: Boole
     var description by rememberSaveable { mutableStateOf(product?.description.orEmpty()) }
     var category by rememberSaveable { mutableStateOf(product?.categoryId) }
     var location by rememberSaveable { mutableStateOf(product?.locationId) }
+    var zone by rememberSaveable { mutableStateOf(data.locations.firstOrNull { it.id == location }?.zone) }
     var price by rememberSaveable { mutableStateOf(product?.price.orEmpty()) }
     var minimum by rememberSaveable { mutableStateOf(product?.minimum?.toString() ?: "0") }
     var active by rememberSaveable { mutableStateOf(product?.active ?: true) }
@@ -62,7 +63,17 @@ private fun ProductForm(data: ProductEditorData, busy: Boolean, allowSave: Boole
         AdminField("Código de barras", barcode, 64) { barcode = it }
         OutlinedTextField(description, { description = it }, Modifier.fillMaxWidth(), label = { Text("Descripción") })
         ChoiceMenu("Categoría", data.categories, selectedCategory, { it.id }, { it.name }) { category = it?.id }
-        ChoiceMenu("Ubicación", data.locations, location, { it.id }, { it.label }, clearable = true) { location = it?.id }
+        ChoiceMenu("Seleccionar zona", data.locations.map(WarehouseLocation::zone).distinct(), zone, { it }, { "Zona $it" }) {
+            if (zone != it) location = null
+            zone = it
+        }
+        if (zone != null || location != null) {
+            ChoiceMenu("Seleccionar estante", data.locations.filter { it.zone == zone }, location, { it.id },
+                { "Pasillo ${it.aisle} · Estante ${it.shelf}" }, clearable = true) {
+                location = it?.id
+                if (it == null) zone = null
+            }
+        }
         OutlinedTextField(price, { price = it.take(13) }, Modifier.fillMaxWidth(), singleLine = true,
             label = { Text("Precio unitario") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
         OutlinedTextField(minimum, { minimum = it.take(10) }, Modifier.fillMaxWidth(), singleLine = true,
@@ -77,7 +88,7 @@ private fun ProductForm(data: ProductEditorData, busy: Boolean, allowSave: Boole
             save(ProductInput(sku, barcode, name, description, selectedCategory, location, cost, threshold, active))
         }
     }, Modifier.fillMaxWidth(), allowSave && sku.isNotBlank() && name.isNotBlank() &&
-        selectedCategory != null && cost != null && threshold != null, busy)
+        selectedCategory != null && (zone == null || location != null) && cost != null && threshold != null, busy)
 }
 
 @Composable
@@ -348,11 +359,11 @@ private fun AdminField(label: String, value: String, limit: Int, set: (String) -
 }
 
 @Composable
-private fun <T> ChoiceMenu(
+private fun <T, K> ChoiceMenu(
     label: String,
     options: List<T>,
-    selected: Long?,
-    id: (T) -> Long,
+    selected: K?,
+    id: (T) -> K,
     name: (T) -> String,
     clearable: Boolean = false,
     onSelect: (T?) -> Unit,

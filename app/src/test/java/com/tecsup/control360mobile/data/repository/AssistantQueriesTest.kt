@@ -9,6 +9,20 @@ import org.junit.Test
 class AssistantQueriesTest {
     private val today = LocalDate.parse("2026-12-03")
 
+    @Test fun locatesProductsFromAnAuthorizedOrderUsingCurrentShelfIds() = runBlocking {
+        val line = OrderItem(1, "BEB-001", "Té", 2, null)
+        val current = WarehouseLocation(70, "A", "01", "A1")
+        val assigned = order(7, OrderStatus.PREPARING, "2026-12-03T12:00:00Z").copy(items = listOf(line))
+        val reader = AssistantQueries(Role.WAREHOUSE, { emptyList() }, { listOf(assigned) }, { emptyList() },
+            { emptyList() }, { emptyList() }, { emptyList() }, { emptyList() }, { AssistantSchedules(0, 0, emptyList()) },
+            locateItems = { resolveOrderLocations(it, mapOf(1L to current.id), mapOf(current.id to current)) })
+        val query = AssistantQuery(AssistantTopic.ORDERS, term = "PED-0007", detail = AssistantDetail.LOCATION)
+        val answer = reader.read(listOf(query)).single()
+        assertTrue(answer.lines.single().contains(current.label))
+        assertEquals(current.id, (answer.links.single() as AssistantLink.Shelf).id)
+        assertTrue(reader.read(listOf(query.copy(term = "PED-0099"))).single().links.isEmpty())
+    }
+
     @Test fun interpretsMultipleReadOperationsAndPreservesTypedFollowUpCriteria() {
         val previous = AssistantPlan.parse(
             """{"queries":[{"topic":"INVENTORY","inventory":"LOW","detail":"LIST"},

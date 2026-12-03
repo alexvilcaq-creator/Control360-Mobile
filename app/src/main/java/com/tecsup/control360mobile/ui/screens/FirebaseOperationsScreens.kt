@@ -20,6 +20,7 @@ import com.tecsup.control360mobile.viewmodel.*
 internal fun FirebaseCatalogScreen(model: FirebaseCatalogViewModel) {
     val state by model.detail.collectAsStateWithLifecycle()
     var dialog by rememberSaveable { mutableStateOf<String?>(null) }
+    var locationId by rememberSaveable { mutableStateOf<Long?>(null) }
     ScreenColumn {
         PageTitle("Categorías y ubicaciones", "Organiza los productos del almacén")
         FirebaseOperationFeedback(state)
@@ -34,8 +35,12 @@ internal fun FirebaseCatalogScreen(model: FirebaseCatalogViewModel) {
                 Panel {
                     SectionHeading("Estantes")
                     if (data.locations.isEmpty()) Text("Registra los estantes que existen en tu almacén.", color = Mist)
-                    data.locations.forEach { Text(it.label) }
-                    TextButton({ dialog = "location" }, enabled = !state.busy) { Text("Añadir ubicación") }
+                    data.locations.forEach { location ->
+                        OutlinedButton({ locationId = location.id; dialog = "location" }, enabled = !state.busy) {
+                            Text(location.label)
+                        }
+                    }
+                    TextButton({ locationId = null; dialog = "location" }, enabled = !state.busy) { Text("Añadir ubicación") }
                 }
             }
         }
@@ -45,10 +50,15 @@ internal fun FirebaseCatalogScreen(model: FirebaseCatalogViewModel) {
             dialog = null
             model.addCategory(it[0])
         }
-        "location" -> FieldsDialog("Añadir ubicación", listOf("Zona", "Pasillo", "Estante"), listOf(30, 30, 30),
-            { it.all(String::isNotBlank) }, { dialog = null }) {
-            dialog = null
-            model.addLocation(it[0], it[1], it[2])
+        "location" -> {
+            val previous = (state.content as? Content.Ready)?.data?.locations?.firstOrNull { it.id == locationId }
+            FieldsDialog(if (previous == null) "Añadir ubicación" else "Editar ubicación",
+                listOf("Zona", "Pasillo", "Estante"), listOf(30, 30, 30),
+                { it.all(String::isNotBlank) }, { dialog = null },
+                initial = previous?.let { listOf(it.zone, it.aisle, it.shelf) } ?: List(3) { "" }) {
+                dialog = null
+                model.saveLocation(locationId, it[0], it[1], it[2])
+            }
         }
     }
 }
@@ -176,9 +186,9 @@ private fun FirebaseField(label: String, value: String, limit: Int, enabled: Boo
 @Composable
 private fun FieldsDialog(
     title: String, labels: List<String>, limits: List<Int>, valid: (List<String>) -> Boolean,
-    dismiss: () -> Unit, save: (List<String>) -> Unit,
+    dismiss: () -> Unit, initial: List<String> = List(labels.size) { "" }, save: (List<String>) -> Unit,
 ) {
-    var values by rememberSaveable { mutableStateOf(ArrayList(List(labels.size) { "" })) }
+    var values by rememberSaveable(initial) { mutableStateOf(ArrayList(initial)) }
     AlertDialog(
         onDismissRequest = dismiss,
         title = { Text(title) },

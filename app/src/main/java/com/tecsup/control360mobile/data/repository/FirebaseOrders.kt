@@ -3,10 +3,12 @@ package com.tecsup.control360mobile.data.repository
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.Filter
 import com.tecsup.control360mobile.domain.*
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.tasks.await
 import java.util.UUID
 
-internal class FirebaseOrders(private val store: FirebaseStore) {
+internal class FirebaseOrders(private val store: FirebaseStore, private val catalog: FirebaseCatalog) {
     private val orders get() = store.collection("pedidos")
 
     suspend fun list(assigned: Boolean = false): List<Order> {
@@ -21,18 +23,24 @@ internal class FirebaseOrders(private val store: FirebaseStore) {
         return store.rows(query).map { it.order() }.sortedByDescending(Order::created)
     }
 
-    suspend fun order(id: Long): Order {
+    suspend fun order(id: Long): Order = coroutineScope {
         val snapshot = store.row("pedidos", id).required()
-        val needsLocations = snapshot.items().any { it.storageLocationId != null && it.locationDetail == null }
-        val locations = if (!needsLocations) emptyMap() else
-            store.rows(store.collection("ubicaciones")).map { it.warehouseLocation() }.associateBy(WarehouseLocation::id)
+        val order = snapshot.order()
+        val located = async { locateItems(order.items) }
         val history = store.rows(snapshot.reference.collection("eventos")).map {
             OrderEvent(
                 it.number("id"), OrderStatus.fromCode(it.text("status")),
                 it.getString("actor"), it.getString("note"), it.time("createdAt"),
             )
         }.sortedBy(OrderEvent::created)
-        return snapshot.order(history, locations)
+        order.copy(history = history, items = located.await())
+    }
+
+    suspend fun locateItems(items: List<OrderItem>): List<OrderItem> = coroutineScope {
+        if (items.isEmpty()) return@coroutineScope items
+        val products = async { catalog.productLocations(items.map(OrderItem::productId)) }
+        val locations = catalog.locations().associateBy(WarehouseLocation::id)
+        resolveOrderLocations(items, products.await(), locations)
     }
 
     suspend fun snapshot(id: Long): DocumentSnapshot = store.row("pedidos", id).required()
@@ -93,16 +101,13 @@ internal class FirebaseOrders(private val store: FirebaseStore) {
         return customer
     }
 
-    private fun DocumentSnapshot.order(
-        history: List<OrderEvent> = emptyList(),
-        locations: Map<Long, WarehouseLocation> = emptyMap(),
-    ): Order = Order(
+    private fun DocumentSnapshot.order(): Order = Order(
         number("id"), text("customer"), text("seller"), getString("worker"),
         OrderStatus.fromCode(text("status")), number("totalCents").asPrice(),
-        time("createdAt"), time("updatedAt"), actions(), items(locations), history,
+        time("createdAt"), time("updatedAt"), actions(), items(),
     )
 
-    private fun DocumentSnapshot.items(locations: Map<Long, WarehouseLocation> = emptyMap()): List<OrderItem> =
+    private fun DocumentSnapshot.items(): List<OrderItem> =
         (get("items") as? List<*>).orEmpty().map { value ->
         val row = value as? Map<*, *> ?: throw OperationError("El pedido contiene un producto inválido.", 422)
         val productId = (row["productId"] as? Number)?.toLong()
@@ -111,14 +116,8 @@ internal class FirebaseOrders(private val store: FirebaseStore) {
             throw OperationError("El pedido contiene un producto inválido.", 422)
         }
         val locationId = (row["locationId"] as? Number)?.toLong()
-        val location = locationId?.let { id ->
-            val zone = row["zone"] as? String
-            val aisle = row["aisle"] as? String
-            val shelf = row["shelf"] as? String
-            if (zone == null || aisle == null || shelf == null) locations[id] else WarehouseLocation(id, zone, aisle, shelf)
-        }
         OrderItem(productId, row["sku"] as? String ?: "", row["name"] as? String ?: "", quantity,
-            null, location, locationId)
+            null, storageLocationId = locationId)
     }
 
     private fun DocumentSnapshot.actions(): List<OrderAction> {
@@ -151,4 +150,14 @@ internal class FirebaseOrders(private val store: FirebaseStore) {
     private companion object {
         val preparationActions = setOf(OrderAction.ACCEPT, OrderAction.ASSIGN, OrderAction.PREPARE, OrderAction.READY, OrderAction.DELIVER)
     }
+}
+
+internal fun resolveOrderLocations(
+    items: List<OrderItem>,
+    productLocations: Map<Long, Long?>,
+    locations: Map<Long, WarehouseLocation>,
+): List<OrderItem> = items.map { item ->
+    val id = productLocations.getOrDefault(item.productId, item.storageLocationId)
+    val location = locations[id]
+    item.copy(location = null, locationDetail = location, storageLocationId = location?.id)
 }

@@ -18,8 +18,9 @@ internal class FirebaseCatalogViewModel(private val catalog: FirebaseCatalog) :
         current.copy(categories = (current.categories + catalog.addCategory(name)).sortedBy { it.name.lowercase() })
     }
 
-    fun addLocation(zone: String, aisle: String, shelf: String) = change("Ubicación registrada.") { current ->
-        current.copy(locations = (current.locations + catalog.addLocation(zone, aisle, shelf)).sortedBy { it.label })
+    fun saveLocation(id: Long?, zone: String, aisle: String, shelf: String) = change("Ubicación guardada.") { current ->
+        val saved = catalog.saveLocation(id, zone, aisle, shelf)
+        current.copy(locations = (current.locations.filterNot { it.id == saved.id } + saved).sortedBy { it.label })
     }
 }
 

@@ -1,6 +1,8 @@
 package com.tecsup.control360mobile.data.repository
 
 import com.google.firebase.firestore.DocumentSnapshot
+import com.google.firebase.firestore.FieldPath
+import com.google.firebase.firestore.Query
 import com.tecsup.control360mobile.domain.*
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -26,14 +28,20 @@ internal class FirebaseCatalog(private val store: FirebaseStore) {
         Category(it.number("id"), it.text("name"))
     }.sortedBy { it.name.lowercase() }
 
-    suspend fun locations(): List<WarehouseLocation> = store.rows(store.collection("ubicaciones")).map {
-        WarehouseLocation(it.number("id"), it.text("zone"), it.text("aisle"), it.text("shelf"))
-    }.sortedWith(compareBy(WarehouseLocation::zone, WarehouseLocation::aisle, WarehouseLocation::shelf))
+    suspend fun locations(): List<WarehouseLocation> = store.rows(store.collection("ubicaciones"))
+        .map { it.warehouseLocation() }.sortedBy(WarehouseLocation::label)
+
+    private fun visibleProducts(): Query = if (store.role == Role.ADMIN) products else products.whereEqualTo("active", true)
+
+    suspend fun productLocations(ids: List<Long>): Map<Long, Long?> = coroutineScope {
+        ids.distinct().chunked(30).map { batch ->
+            async { store.rows(visibleProducts().whereIn(FieldPath.documentId(), batch.map(Long::toString))) }
+        }.flatMap { it.await() }.associate { it.number("id") to it.getLong("locationId") }
+    }
 
     suspend fun list(): List<Product> = coroutineScope {
         val settings = async { settings() }
-        val query = if (store.role == Role.ADMIN) products else products.whereEqualTo("active", true)
-        val records = store.rows(query)
+        val records = store.rows(visibleProducts())
         val data = settings.await()
         val categories = data.categories.associateBy(Category::id)
         val locations = data.locations.associateBy(WarehouseLocation::id)
@@ -50,7 +58,7 @@ internal class FirebaseCatalog(private val store: FirebaseStore) {
         val snapshot = store.row("productos", id).required()
         val categoryId = snapshot.number("categoryId")
         val category = async { store.row("categorias", categoryId).required() }
-        val location = snapshot.getLong("locationId")?.let { store.row("ubicaciones", it).required() }
+        val location = snapshot.getLong("locationId")?.let { store.row("ubicaciones", it).takeIf { row -> row.exists() } }
         snapshot.product(
             mapOf(categoryId to Category(categoryId, category.await().text("name"))),
             location?.let { mapOf(it.number("id") to WarehouseLocation(it.number("id"), it.text("zone"), it.text("aisle"), it.text("shelf"))) }.orEmpty(),
@@ -129,10 +137,36 @@ internal class FirebaseCatalog(private val store: FirebaseStore) {
         return Category(create("categorias", mapOf("name" to label)), label)
     }
 
-    suspend fun addLocation(zone: String, aisle: String, shelf: String): WarehouseLocation {
+    suspend fun saveLocation(id: Long?, zone: String, aisle: String, shelf: String): WarehouseLocation {
         store.requireAdmin()
-        val id = create("ubicaciones", mapOf("zone" to zone.trim(), "aisle" to aisle.trim(), "shelf" to shelf.trim()))
-        return WarehouseLocation(id, zone.trim(), aisle.trim(), shelf.trim())
+        val location = WarehouseLocation(id ?: newDocumentId(), zone, aisle, shelf).normalizedAddress()
+        if (listOf(location.zone, location.aisle, location.shelf).any { it.isBlank() || it.length > 30 }) {
+            throw OperationError("Escribe la zona, el pasillo y el estante.", 422)
+        }
+        val aisleZone = Regex("^([A-D])\\s*0*[1-9][0-9]*$").matchEntire(location.aisle)?.groupValues?.get(1)
+        if (location.zone in setOf("A", "B", "C", "D") && aisleZone != null && aisleZone != location.zone) {
+            throw OperationError("El pasillo indicado pertenece a la zona $aisleZone.", 422)
+        }
+        val key = location.addressKey
+        fun duplicate() = OperationError("Ya existe un estante con esa zona, pasillo y código.", 409)
+        if (locations().any { it.id != id && it.normalizedAddress().addressKey == key }) throw duplicate()
+
+        val reference = store.doc("ubicaciones", location.id)
+        val index = store.collection("ubicacionesClaves")
+        store.transaction { transaction ->
+            val previous = transaction.get(reference)
+            if (id != null) previous.required()
+            else if (previous.exists()) throw OperationError("Vuelve a guardar la ubicación.", 409)
+            val claim = index.document(key)
+            val owner = transaction.get(claim).getLong("locationId")
+            if (owner != null && owner != location.id) throw duplicate()
+            val oldClaim = previous.getString("key")?.takeIf { it != key }?.let(index::document)
+            if (oldClaim != null && transaction.get(oldClaim).getLong("locationId") == location.id) transaction.delete(oldClaim)
+            if (owner == null) transaction.set(claim, mapOf("locationId" to location.id))
+            transaction.set(reference, mapOf("id" to location.id, "zone" to location.zone, "aisle" to location.aisle,
+                "shelf" to location.shelf, "key" to key))
+        }
+        return location
     }
 
     private suspend fun create(collection: String, fields: Map<String, String>): Long {

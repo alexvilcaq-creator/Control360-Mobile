@@ -2,6 +2,7 @@ package com.tecsup.control360mobile.domain
 
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import com.tecsup.control360mobile.data.repository.resolveOrderLocations
 import com.tecsup.control360mobile.ui.components.WarehouseCamera
 import com.tecsup.control360mobile.ui.components.WarehousePlanLayout
 import com.tecsup.control360mobile.viewmodel.WarehouseCatalog
@@ -12,6 +13,32 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class WarehouseMapTest {
+    @Test
+    fun currentProductLocationDrivesBothPickingAndTheMap() {
+        val original = WarehouseLocation(40, "A", "01", "A1")
+        val current = WarehouseLocation(41, "B", "02", "B1")
+        val locations = listOf(original, current).associateBy(WarehouseLocation::id)
+        val line = OrderItem(10, "BEB-010", "Té", 2, null)
+        val products = WarehouseCatalog(listOf(WarehouseProduct(10, "Té", "BEB-010", 6, current.id, current.label)))
+
+        assertEquals(current.id, products.at(current.id).single().locationId)
+        val oldOrder = resolveOrderLocations(listOf(line), mapOf(10L to current.id), locations).single()
+        assertEquals(current, resolveOrderShelf(locations.values.toList(), oldOrder.storageLocationId, oldOrder.locationLabel))
+        assertEquals("B2", WarehousePlanLayout(locations.values.toList()).rackFor(oldOrder.storageLocationId)?.aisle)
+        val saved = line.copy(locationDetail = original, storageLocationId = original.id)
+        assertEquals(current.label, resolveOrderLocations(listOf(saved), mapOf(10L to current.id), locations).single().locationLabel)
+        assertEquals(null, resolveOrderLocations(listOf(saved), mapOf(10L to null), locations).single().locationLabel)
+        assertEquals(original.label, resolveOrderLocations(listOf(saved), emptyMap(), locations).single().locationLabel)
+    }
+
+    @Test
+    fun alternateSpellingOfTheSameShelfUsesOneAddressKey() {
+        val first = WarehouseLocation(30, "A", "01", "A1")
+        val second = WarehouseLocation(31, " Zona a ", "Pasillo A1", "Estante a1")
+        assertEquals(first.addressKey, second.normalizedAddress().addressKey)
+        assertEquals("a~01~a1", first.addressKey)
+    }
+
     @Test
     fun preparationListIncludesOnlyPickingDetailsAndSupportsLegacyLocations() {
         val shelf = WarehouseLocation(40, "A", "01", "E2")

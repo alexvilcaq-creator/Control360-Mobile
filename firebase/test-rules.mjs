@@ -158,8 +158,24 @@ test('Firebase aplica permisos y transacciones de operaciones para los tres role
     const product = doc('productos/103');
     const movement = doc('movimientosStock/prueba');
     const categoryData = { id: 101, name: 'Categoría de prueba' };
+    const locationKey = doc('ubicacionesClaves/a~01~e1');
+    const locationData = { id: 102, zone: 'A', aisle: '01', shelf: 'E1', key: 'a~01~e1' };
     await commit(seller, 403, write(category, categoryData));
-    await commit(admin, 200, write(category, categoryData), write(location, { id: 102, zone: 'A', aisle: '01', shelf: 'E1' }));
+    await commit(admin, 403, write(location, locationData));
+    await commit(admin, 200, write(category, categoryData), write(location, locationData), write(locationKey, { locationId: 102 }));
+    await commit(admin, 403, write(doc('ubicaciones/6102'), { ...locationData, id: 6102 }), write(locationKey, { locationId: 6102 }));
+
+    const legacyLocation = doc('ubicaciones/6103');
+    const renamedKey = doc('ubicacionesClaves/e~02~e2');
+    await db.doc(legacyLocation).set({ id: 6103, zone: 'E', aisle: '02', shelf: 'E1' });
+    const renamed = { id: 6103, zone: 'E', aisle: '02', shelf: 'E2', key: 'e~02~e2' };
+    await commit(worker, 403, write(legacyLocation, renamed), write(renamedKey, { locationId: 6103 }));
+    await commit(admin, 200, write(legacyLocation, renamed), write(renamedKey, { locationId: 6103 }));
+    const movedKey = doc('ubicacionesClaves/b~02~b1');
+    const moved = { id: 6103, zone: 'B', aisle: '02', shelf: 'B1', key: 'b~02~b1' };
+    await commit(admin, 403, write(legacyLocation, moved), write(movedKey, { locationId: 6103 }));
+    await commit(admin, 200, write(legacyLocation, moved), write(movedKey, { locationId: 6103 }),
+      { delete: `${prefix}/${renamedKey}` });
     const productData = {
       id: 103, sku: 'PRUEBA-103', name: 'Producto de prueba', description: '', barcode: null,
       categoryId: 101, locationId: 102, priceCents: 1250, minimum: 3, active: true,
@@ -169,6 +185,20 @@ test('Firebase aplica permisos y transacciones de operaciones para los tres role
     await commit(admin, 200, write(product, productData, time('updatedAt')));
     await check(seller, `/${product}`, 200);
     await check(worker, `/${location}`, 200);
+    await commit(admin, 403, write(product, { locationId: 6199 }, merge('updatedAt')));
+    await commit(admin, 200, write(product, { locationId: 6103 }, merge('updatedAt')));
+    const pickingQuery = { structuredQuery: { from: [{ collectionId: 'productos' }], where: { compositeFilter: {
+      op: 'AND', filters: [
+        { fieldFilter: { field: { fieldPath: 'active' }, op: 'EQUAL', value: { booleanValue: true } } },
+        { fieldFilter: { field: { fieldPath: '__name__' }, op: 'IN', value: {
+          arrayValue: { values: [{ referenceValue: `${prefix}/${product}` }] },
+        } } },
+      ],
+    } } } };
+    const pickingRows = await firestore(worker, ':runQuery', pickingQuery, 200);
+    assert.equal(pickingRows[0].document.fields.locationId.integerValue, '6103');
+    assert.equal((await db.doc(legacyLocation).get()).get('shelf'), 'B1');
+    await commit(admin, 200, write(product, { locationId: 102 }, merge('updatedAt')));
     await commit(seller, 403, write(product, { priceCents: 1 }, merge('updatedAt')));
     await commit(admin, 403, write(product, { stock: 8 }, merge('updatedAt')));
     const stockWrites = [

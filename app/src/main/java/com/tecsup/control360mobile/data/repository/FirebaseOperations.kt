@@ -24,7 +24,7 @@ internal class FirebaseOperations(
     private val store = FirebaseStore(database, session, sessions)
     val catalog = FirebaseCatalog(store)
     val checkout = FirebaseCheckout(store)
-    private val orders = FirebaseOrders(store)
+    private val orders = FirebaseOrders(store, catalog)
     val attendance = FirebaseAttendance(store)
     private val incidents = FirebaseIncidents(store)
     private val finance = FirebaseFinance(store)
@@ -40,6 +40,7 @@ internal class FirebaseOperations(
         attendance = attendance::records,
         staff = { staff().accounts },
         schedules = ::assistantSchedules,
+        locateItems = orders::locateItems,
     )
     private val assistant = FirebaseAssistant(store, assistantQueries)
 

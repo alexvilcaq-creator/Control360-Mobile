@@ -51,7 +51,7 @@ internal fun WarehouseMapScreen(viewModel: WarehouseMapViewModel, demo: Boolean,
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         if (returningFromProduct) {
-            viewModel.loadCatalog()
+            viewModel.refresh()
             returningFromProduct = false
         }
     }
