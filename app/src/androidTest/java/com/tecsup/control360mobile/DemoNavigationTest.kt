@@ -157,9 +157,9 @@ class DemoNavigationTest {
                 start0 = center - Offset(36f, 38f), end0 = center - Offset(78f, 80f),
                 start1 = center + Offset(36f, 38f), end1 = center + Offset(78f, 80f),
             )
-            swipe(center + Offset(0f, 35f), center - Offset(0f, 55f))
         }
         assertNotEquals(initialZoom, map.fetchSemanticsNode().config[SemanticsProperties.StateDescription])
+        map.performTouchInput { swipe(center + Offset(0f, 35f), center - Offset(0f, 55f)) }
         compose.onNodeWithContentDescription("Restablecer plano").performClick()
         compose.onNodeWithContentDescription("Pasillo B2 · fila inferior").performClick()
         waitFor("Estantes del pasillo B2")

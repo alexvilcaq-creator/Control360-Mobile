@@ -4,8 +4,11 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.gestures.rememberTransformableState
-import androidx.compose.foundation.gestures.transformable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -33,6 +36,9 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -98,7 +104,6 @@ internal fun WarehousePlan(
                 }
             }
 
-            val transform = rememberTransformableState { zoom, pan, _ -> move(zoom, pan / density) }
             Column {
                 Row(
                     Modifier.fillMaxWidth().height(42.dp),
@@ -121,9 +126,7 @@ internal fun WarehousePlan(
                             contentDescription = "Plano interactivo del almacén"
                             stateDescription = "Zoom ${(camera.zoom * 100).roundToInt()} por ciento"
                         }
-                        .transformable(transform, canPan = { delta ->
-                            camera.move(plan, viewport, 1f, delta / density, viewport.center).origin != camera.origin
-                        }),
+                        .warehouseGestures(plan, viewport, density, { storedCamera }) { storedCamera = it },
                 ) {
                     PlanDrawing(plan, camera, factor, Modifier.matchParentSize())
                     PlanText("Plano del almacén", Rect(100f, 5f, 314f, 43f), camera, factor, PlanCyan, 21)
@@ -176,6 +179,43 @@ internal fun WarehousePlan(
                 )
             }
         }
+    }
+}
+
+private fun Modifier.warehouseGestures(
+    plan: WarehousePlanLayout,
+    viewport: Size,
+    density: Float,
+    currentCamera: () -> WarehouseCamera,
+    onTransform: (WarehouseCamera) -> Unit,
+): Modifier = pointerInput(plan, viewport, density) {
+    awaitEachGesture {
+        awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+        var dragging = false
+        var drag = Offset.Zero
+        do {
+            val event = awaitPointerEvent(PointerEventPass.Initial)
+            val camera = currentCamera().clamp(plan, viewport)
+            val pan = event.calculatePan()
+            if (event.changes.count { it.pressed && it.previousPressed } >= 2) {
+                // Capture pinch even when the entire plan fits and cannot be dragged yet.
+                val pivot = event.calculateCentroid(useCurrent = false) / density
+                onTransform(camera.move(plan, viewport, event.calculateZoom(), pan / density, pivot))
+                dragging = true
+                event.changes.forEach { if (it.positionChanged()) it.consume() }
+            } else if (camera.zoom > 1f) {
+                drag += pan
+                if (dragging || drag.getDistance() > viewConfiguration.touchSlop) {
+                    val next = camera.move(plan, viewport, 1f, (if (dragging) pan else drag) / density, viewport.center)
+                    if (next != camera) {
+                        onTransform(next)
+                        dragging = true
+                        event.changes.forEach { if (it.positionChanged()) it.consume() }
+                    }
+                    drag = Offset.Zero
+                }
+            }
+        } while (event.changes.any { it.pressed })
     }
 }
 
