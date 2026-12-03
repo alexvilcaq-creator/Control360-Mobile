@@ -23,6 +23,7 @@ import com.tecsup.control360mobile.domain.Role
 import com.tecsup.control360mobile.ui.components.*
 import com.tecsup.control360mobile.ui.theme.*
 import com.tecsup.control360mobile.viewmodel.AssistantViewModel
+import kotlinx.coroutines.flow.first
 
 @Composable
 internal fun AssistantScreen(
@@ -52,8 +53,11 @@ internal fun AssistantScreen(
 
     LaunchedEffect(path, demo) { if (!demo) viewModel.check(path) }
     LaunchedEffect(state.messages.size, state.waiting, state.error) {
-        val last = list.layoutInfo.totalItemsCount - 1
-        if (state.messages.isNotEmpty() && last >= 0) list.animateScrollToItem(last)
+        if (state.messages.isNotEmpty()) {
+            val last = state.messages.lastIndex + if (state.waiting || state.error != null) 1 else 0
+            snapshotFlow { list.layoutInfo.totalItemsCount }.first { it > last }
+            list.animateScrollToItem(last)
+        }
     }
 
     Box(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
@@ -61,7 +65,7 @@ internal fun AssistantScreen(
             Modifier.widthIn(max = 720.dp).fillMaxSize().imePadding().padding(horizontal = 20.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(11.dp),
         ) {
-            AnimatedVisibility(!keyboardVisible, enter = fadeIn(), exit = fadeOut()) {
+            AnimatedVisibility(!keyboardVisible && (!firebase || state.messages.isEmpty()), enter = fadeIn(), exit = fadeOut()) {
                 IllustratedHeader(
                     stringResource(R.string.assistant_name), "Análisis de pedidos e inventario",
                     R.drawable.art_assistant, R.drawable.ic_ai, compact = state.messages.isNotEmpty(),
