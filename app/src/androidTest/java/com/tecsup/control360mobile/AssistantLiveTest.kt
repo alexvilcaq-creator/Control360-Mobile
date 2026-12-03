@@ -10,6 +10,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ActivityScenario
@@ -57,13 +58,10 @@ class AssistantLiveTest {
 
             val assistant = if (expectedRole == Role.ADMIN) hasText("IA") and hasClickAction()
             else hasText("Vendia IA") and hasClickAction()
-            if (expectedRole == Role.ADMIN) {
-                compose.waitUntil(30_000L) { compose.onAllNodes(assistant).fetchSemanticsNodes().isNotEmpty() }
-            } else {
-                compose.waitUntil(30_000L) { compose.onAllNodes(hasScrollToIndexAction()).fetchSemanticsNodes().isNotEmpty() }
-                compose.onNode(hasScrollToIndexAction()).performScrollToNode(assistant)
-            }
-            compose.onNode(assistant).performClick()
+            compose.waitUntil(30_000L) { compose.onAllNodes(assistant).fetchSemanticsNodes().isNotEmpty() }
+            val shortcut = compose.onNode(assistant)
+            if (expectedRole != Role.ADMIN) shortcut.performScrollTo()
+            shortcut.performClick()
             val send = compose.onNodeWithContentDescription("Enviar pregunta")
             compose.waitUntil(30_000L) { compose.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().any { node ->
                 !node.config.contains(SemanticsProperties.Disabled)
