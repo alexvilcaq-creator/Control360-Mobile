@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.tecsup.control360mobile.data.repository.attempt
 import com.tecsup.control360mobile.data.repository.FirebaseAccounts
+import com.tecsup.control360mobile.data.repository.FirebaseAttendance
 import com.tecsup.control360mobile.data.repository.FirebaseProfile
 import com.tecsup.control360mobile.domain.*
 import kotlinx.coroutines.async
@@ -53,16 +54,28 @@ internal class StaffViewModel(private val repository: Control360Repository) :
     }
 }
 
-internal class FirebaseStaffViewModel(private val accounts: FirebaseAccounts, private val admin: FirebaseProfile) :
-    DetailViewModel<List<FirebaseProfile>>({ Read(accounts.directory(admin)) }) {
+internal data class FirebaseStaffDirectory(
+    val profiles: List<FirebaseProfile>,
+    val shifts: Map<String, AttendanceState>,
+)
+
+internal class FirebaseStaffViewModel(
+    private val accounts: FirebaseAccounts, private val admin: FirebaseProfile, attendance: FirebaseAttendance,
+) : DetailViewModel<FirebaseStaffDirectory>({
+    coroutineScope {
+        val profiles = async { accounts.directory(admin) }
+        Read(FirebaseStaffDirectory(profiles.await(), attendance.states()))
+    }
+}) {
     fun setActive(uid: String, active: Boolean) = change(if (active) "Acceso activado." else "Acceso desactivado.") { people ->
         accounts.setStaffActive(admin, uid, active)
-        people.map { if (it.uid == uid) it.copy(active = active) else it }
+        people.copy(profiles = people.profiles.map { if (it.uid == uid) it.copy(active = active) else it })
     }
 
     fun edit(uid: String, name: String, role: Role) = change("Perfil actualizado.") { people ->
         accounts.editStaff(admin, uid, name, role)
-        people.map { if (it.uid == uid) it.copy(name = name.trim(), role = role) else it }.sortedBy(FirebaseProfile::name)
+        people.copy(profiles = people.profiles.map { if (it.uid == uid) it.copy(name = name.trim(), role = role) else it }
+            .sortedBy(FirebaseProfile::name))
     }
 }
 

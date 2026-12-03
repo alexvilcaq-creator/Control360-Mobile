@@ -439,7 +439,8 @@ service cloud.firestore {
     }
 
     function validShift(data) {
-      return fields(data, ['name', 'starts', 'ends', 'days', 'pendingId', 'openId']) &&
+      let required = ['name', 'starts', 'ends', 'days', 'pendingId', 'openId'];
+      return data.keys().hasAll(required) && data.keys().hasOnly(required.concat(['lastEntryAt'])) &&
         label(data.name, 100) && timeOfDay(data.starts) && timeOfDay(data.ends) && data.starts != data.ends &&
         data.days is list && data.days.size() > 0 && data.days.size() <= 7 &&
         data.days.toSet().size() == data.days.size() && data.days.toSet().hasOnly([1, 2, 3, 4, 5, 6, 7]);
@@ -464,24 +465,38 @@ service cloud.firestore {
     function shiftReview(uid, before, after) {
       let punch = punchPath(before.pendingId);
       let reviewed = getAfter(punch).data;
+      let last = after.get('lastEntryAt', null);
       return isActiveAdmin() && before.pendingId is int && get(punch).data.status == 'pending' &&
         reviewed.workerUid == uid && after.pendingId == null &&
-        after.diff(before).affectedKeys().hasOnly(['pendingId', 'openId']) &&
-        ((reviewed.status == 'rejected' && after.openId == before.openId) ||
+        after.diff(before).affectedKeys().hasOnly(['pendingId', 'openId', 'lastEntryAt']) &&
+        ((reviewed.status == 'rejected' && after.openId == before.openId && last == before.get('lastEntryAt', null)) ||
          (reviewed.status == 'approved' &&
-           ((reviewed.kind == 'in' && before.openId == null && after.openId == before.pendingId) ||
-            (reviewed.kind == 'out' && before.openId == reviewed.openId && after.openId == null))));
+           ((reviewed.kind == 'in' && before.openId == null && after.openId == before.pendingId && last == reviewed.createdAt) ||
+            (reviewed.kind == 'out' && before.openId == reviewed.openId && after.openId == null &&
+              last == get(recordPath(reviewed.openId)).data.clockIn))));
     }
 
     match /turnos/{uid} {
       allow get: if isActiveAdmin() || ownStaff(uid);
+      allow list: if isActiveAdmin();
       allow create: if isActiveAdmin() && personal(uid).role in ['seller', 'warehouse'] &&
-        validShift(request.resource.data) && request.resource.data.pendingId == null && request.resource.data.openId == null;
+        validShift(request.resource.data) && request.resource.data.pendingId == null && request.resource.data.openId == null &&
+        request.resource.data.get('lastEntryAt', null) == null;
       allow update: if (isActiveAdmin() &&
         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'starts', 'ends', 'days']) &&
         validShift(request.resource.data)) ||
         (request.resource.data.pendingId is int && shiftPunch(uid, resource.data, request.resource.data)) ||
         (resource.data.pendingId is int && shiftReview(uid, resource.data, request.resource.data));
+    }
+
+    function limaTime(time) {
+      return time - duration.value(5, 'h');
+    }
+
+    function entryAllowed(shift) {
+      let now = limaTime(request.time);
+      let last = shift.get('lastEntryAt', null);
+      return now.dayOfWeek() in shift.days && (last == null || limaTime(last).date() < now.date());
     }
 
     function validPunch(data, id) {
@@ -491,7 +506,8 @@ service cloud.firestore {
         numericId(id, data.id) && data.workerUid == request.auth.uid && data.worker == personal(data.workerUid).name &&
         data.shift == shift.name && data.starts == shift.starts && data.ends == shift.ends &&
         data.openId == shift.openId &&
-        ((data.kind == 'in' && shift.openId == null) || (data.kind == 'out' && shift.openId is int)) &&
+        ((data.kind == 'in' && shift.openId == null && entryAllowed(shift)) ||
+          (data.kind == 'out' && shift.openId is int)) &&
         shift.pendingId == null && getAfter(shiftPath(data.workerUid)).data.pendingId == data.id &&
         data.status == 'pending' && data.createdAt == request.time &&
         data.reviewedAt == null && data.reviewer == null && data.note == null;

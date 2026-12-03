@@ -323,7 +323,8 @@ private fun OperationsNavigation(
                 } else if (firebase != null) {
                     val access = graph.sessions.access.value as? Access.FirebaseActive ?: return@composable
                     val accounts = checkNotNull(graph.firebaseAccounts)
-                    val state: FirebaseStaffViewModel = viewModel { FirebaseStaffViewModel(accounts, access.profile) }
+                    val state: FirebaseStaffViewModel = viewModel { FirebaseStaffViewModel(accounts, access.profile, firebase.attendance) }
+                    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { state.refresh() }
                     FirebaseStaffScreen(state, attendance = { nav.navigate(Route.ATTENDANCE) }, shift = { nav.navigate(Route.shift(it)) })
                 } else {
                     val state: StaffViewModel = viewModel { StaffViewModel(repository) }

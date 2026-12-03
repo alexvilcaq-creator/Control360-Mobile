@@ -101,14 +101,15 @@ internal fun FirebaseStaffScreen(
     model: FirebaseStaffViewModel, attendance: () -> Unit, shift: (String) -> Unit, modifier: Modifier = Modifier,
 ) {
     val state by model.detail.collectAsStateWithLifecycle()
-    val profiles = (state.content as? Content.Ready)?.data
+    val directory = (state.content as? Content.Ready)?.data
+    val profiles = directory?.profiles
     var editing by rememberSaveable { mutableStateOf<String?>(null) }
 
     ScreenList(modifier) {
         item {
             PageTitle("Gestionar cuentas", "Cuentas de Ventas y Almacén")
             OutlinedButton(attendance) { Text("Consultar asistencias") }
-            InfoLine("Crea las cuentas en Firebase Authentication y vincula sus perfiles con el script de Vendia.")
+            InfoLine("Asigna la ficha y el turno a la cuenta que ya usa cada trabajador.")
             state.feedback?.let { InfoLine(it, R.drawable.ic_check, Emerald) }
             state.error?.let { InfoLine(it, R.drawable.ic_warning, Amber) }
             if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -118,11 +119,23 @@ internal fun FirebaseStaffScreen(
             profiles.isEmpty() -> item { Text("Aún no hay cuentas de personal registradas.", color = Mist) }
             else -> items(profiles, key = { it.uid }) { profile ->
                 Panel {
+                    val jornada = directory.shifts[profile.uid]
                     RowTitle(profile.name, "${profile.email} · ${profile.role.label}")
                     Tag(if (profile.active) "Activa" else "Inactiva", if (profile.active) Emerald else Mist)
+                    val status = when {
+                        jornada == null -> "Ficha sin turno"
+                        jornada.pending -> "Marcación pendiente de revisión"
+                        jornada.open -> "Jornada abierta"
+                        jornada.completedToday -> "Jornada completada hoy"
+                        jornada.shift?.workingToday == false -> "Hoy no tiene turno"
+                        else -> "Sin entrada abierta"
+                    }
+                    DataRow("Jornada", status)
                     FilterRow {
                         TextButton({ editing = profile.uid }, enabled = !state.busy) { Text("Editar perfil") }
-                        TextButton({ shift(profile.uid) }, enabled = !state.busy) { Text("Turno") }
+                        TextButton({ shift(profile.uid) }, enabled = !state.busy) {
+                            Text(if (jornada == null) "Asignar ficha y turno" else "Editar turno")
+                        }
                         TextButton({ model.setActive(profile.uid, !profile.active) }, enabled = !state.busy) {
                             Text(if (profile.active) "Desactivar acceso" else "Activar acceso")
                         }

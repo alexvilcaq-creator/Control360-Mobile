@@ -3,11 +3,12 @@ package com.tecsup.control360mobile.data.repository
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.Query
 import com.tecsup.control360mobile.domain.*
-import kotlinx.coroutines.tasks.await
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
+import java.time.format.DateTimeFormatter
+import java.time.format.ResolverStyle
 
 internal data class FirebaseShiftSchedule(
     val name: String,
@@ -26,11 +27,14 @@ internal class FirebaseAttendance(private val store: FirebaseStore) {
 
     suspend fun saveSchedule(uid: String, input: FirebaseShiftSchedule) {
         store.requireAdmin()
-        fun time(value: String): String = runCatching { LocalTime.parse(value, java.time.format.DateTimeFormatter.ofPattern("HH:mm")) }
+        val format = DateTimeFormatter.ofPattern("HH:mm").withResolverStyle(ResolverStyle.STRICT)
+        fun time(value: String): String = runCatching { LocalTime.parse(value, format) }
             .getOrNull()?.toString() ?: throw OperationError("Usa el formato HH:mm para el horario.", 422)
         val start = time(input.starts)
         val end = time(input.ends)
-        if (input.days.isEmpty() || start == end) throw OperationError("Elige días y horas distintas de entrada y salida.", 422)
+        if (input.days.isEmpty() || input.days.any { it !in 1..7 } || start == end) {
+            throw OperationError("Elige días y horas distintas de entrada y salida.", 422)
+        }
         val reference = shift(uid)
         store.transaction { transaction ->
             val current = transaction.get(reference)
@@ -39,19 +43,35 @@ internal class FirebaseAttendance(private val store: FirebaseStore) {
                 "days" to input.days.sorted(),
             )
             if (current.exists()) transaction.update(reference, fields)
-            else transaction.set(reference, fields + mapOf("pendingId" to null, "openId" to null))
+            else transaction.set(reference, fields + mapOf("pendingId" to null, "openId" to null, "lastEntryAt" to null))
         }
     }
 
-    suspend fun state(): AttendanceState = store.access {
-        val snapshot = shift(store.uid).get(com.google.firebase.firestore.Source.SERVER).await()
-        if (!snapshot.exists()) return@access AttendanceState(false, null, false, false, false)
-        val schedule = snapshot.schedule()
+    suspend fun states(): Map<String, AttendanceState> {
+        store.requireAdmin()
         val today = LocalDate.now(vendiaZone)
+        return store.rows(store.collection("turnos")).associate { it.id to it.attendanceState(today) }
+    }
+
+    suspend fun state(): AttendanceState {
+        val snapshot = store.row(shift(store.uid))
+        if (!snapshot.exists()) return AttendanceState(false, null, false, false, false)
+        val today = LocalDate.now(vendiaZone)
+        val current = snapshot.attendanceState(today)
+        if (!snapshot.contains("lastEntryAt") && current.canRequest && !current.open &&
+            store.rows(shared("jornadas")).any { it.time("clockIn").operationDay() == today }) {
+            return current.copy(canRequest = false, completedToday = true)
+        }
+        return current
+    }
+
+    private fun DocumentSnapshot.attendanceState(today: LocalDate): AttendanceState {
+        val schedule = schedule()
         val active = Shift(schedule.name, schedule.starts, schedule.ends, today.dayOfWeek.value in schedule.days)
-        val open = snapshot.getLong("openId") != null
-        val pending = snapshot.getLong("pendingId") != null
-        AttendanceState(true, active, open, pending, !pending && (open || active.workingToday))
+        val open = getLong("openId") != null
+        val pending = getLong("pendingId") != null
+        val completed = !open && time("lastEntryAt").operationDay() == today
+        return AttendanceState(true, active, open, pending, !pending && (open || active.workingToday && !completed), completed)
     }
 
     suspend fun requests(status: RequestStatus?): List<AttendanceRequest> =
@@ -62,6 +82,12 @@ internal class FirebaseAttendance(private val store: FirebaseStore) {
         store.rows(shared("jornadas")).map { it.record() }.sortedByDescending(AttendanceRecord::clockIn)
 
     suspend fun punch(action: Punch): AttendanceRequest {
+        val current = state()
+        if (!current.linked) throw OperationError("Pide a Administración que asigne tu ficha y turno.", 422)
+        if (current.completedToday) throw OperationError("Ya completaste la jornada de hoy.", 409)
+        if (action == Punch.IN && current.shift?.workingToday == false) {
+            throw OperationError("Hoy no es un día laboral de tu turno.", 422)
+        }
         val shift = shift(store.uid)
         val id = newDocumentId()
         val request = store.doc("solicitudesAsistencia", id)
@@ -96,6 +122,7 @@ internal class FirebaseAttendance(private val store: FirebaseStore) {
             val schedule = transaction.get(shift).required()
             if (schedule.getLong("pendingId") != id) throw OperationError("La solicitud dejó de estar pendiente.", 409)
             var open = schedule.getLong("openId")
+            val shiftChanges = mutableMapOf<String, Any?>("pendingId" to null)
             if (decision == RequestStatus.APPROVED) {
                 val timestamp = checkNotNull(current.getTimestamp("createdAt"))
                 if (current.text("kind") == Punch.IN.code) {
@@ -105,13 +132,16 @@ internal class FirebaseAttendance(private val store: FirebaseStore) {
                         "clockOut" to null, "exitId" to null,
                     ))
                     open = id
+                    shiftChanges["lastEntryAt"] = timestamp
                 } else {
                     val record = store.doc("jornadas", open ?: throw OperationError("No hay una entrada abierta.", 409))
+                    shiftChanges["lastEntryAt"] = transaction.get(record).required().getTimestamp("clockIn")
                     transaction.update(record, mapOf("clockOut" to timestamp, "exitId" to id))
                     open = null
                 }
             }
-            transaction.update(shift, mapOf("pendingId" to null, "openId" to open))
+            shiftChanges["openId"] = open
+            transaction.update(shift, shiftChanges)
             transaction.update(request, mapOf(
                 "status" to decision.code, "reviewedAt" to nowOnServer(), "reviewer" to store.name, "note" to note.trim().take(200),
             ))

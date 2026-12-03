@@ -182,6 +182,7 @@ data class AttendanceState(
     val open: Boolean,
     val pending: Boolean,
     val canRequest: Boolean,
+    val completedToday: Boolean = false,
 )
 
 data class AttendanceRequest(

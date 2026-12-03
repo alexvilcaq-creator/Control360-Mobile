@@ -116,6 +116,72 @@ test('Firebase aplica permisos y transacciones de operaciones para los tres role
     documents.push(db.doc(path));
     return path;
   };
+  async function verifyAttendance(admin, seller, worker) {
+    const limaDay = new Date(Date.now() - 5 * 60 * 60 * 1000).getUTCDay() || 7;
+    await check(admin, '/turnos', 200);
+    await check(worker, '/turnos', 403);
+    for (const [staff, other, id] of [[worker, seller, 108], [seller, worker, 5108]]) {
+      const shift = doc(`turnos/${staff.uid}`);
+      const shiftData = { name: 'Turno prueba', starts: '08:00', ends: '17:00',
+        days: [limaDay % 7 + 1], pendingId: null, openId: null };
+      await commit(staff, 403, write(shift, shiftData));
+      await commit(admin, 200, write(shift, shiftData));
+      await check(staff, `/${shift}`, 200);
+      await check(other, `/${shift}`, 403);
+
+      const entry = doc(`solicitudesAsistencia/${id}`);
+      const request = (punchId, kind, openId) => ({
+        id: punchId, workerUid: staff.uid, worker: staff.name, shift: shiftData.name, starts: shiftData.starts,
+        ends: shiftData.ends, kind, openId, status: 'pending', reviewedAt: null, reviewer: null, note: null,
+      });
+      const punch = write(entry, request(id, 'in', null), time('createdAt'));
+      const openEntry = write(shift, { pendingId: id }, merge());
+      await commit(staff, 403, punch, openEntry);
+      await commit(staff, 403, write(shift, { days: [limaDay] }, merge()));
+      await commit(admin, 200, write(shift, { days: [limaDay] }, merge()));
+      await commit(staff, 403, punch);
+      await commit(staff, 200, punch, openEntry);
+      await check(other, `/${entry}`, 403);
+
+      const extra = doc(`solicitudesAsistencia/${id + 2}`);
+      const duplicate = (kind, openId) => [
+        write(extra, request(id + 2, kind, openId), time('createdAt')),
+        write(shift, { pendingId: id + 2 }, merge())
+      ];
+      await commit(staff, 403, ...duplicate('in', null));
+      const entryTime = (await db.doc(entry).get()).get('createdAt');
+      const record = doc(`jornadas/${id}`);
+      const review = { status: 'approved', reviewer: admin.name, note: '' };
+      const approveEntry = [
+        write(entry, review, merge('reviewedAt')),
+        write(shift, { pendingId: null, openId: id, lastEntryAt: entryTime }, merge()),
+        write(record, {
+          id, workerUid: staff.uid, worker: staff.name, shift: shiftData.name, starts: shiftData.starts,
+          ends: shiftData.ends, clockIn: entryTime, clockOut: null, exitId: null,
+        }),
+      ];
+      await commit(staff, 403, ...approveEntry);
+      await commit(admin, 403, ...approveEntry.slice(0, 2));
+      await commit(admin, 200, ...approveEntry);
+      await commit(staff, 403, ...duplicate('in', null));
+
+      const exit = doc(`solicitudesAsistencia/${id + 1}`);
+      await commit(staff, 200, write(exit, request(id + 1, 'out', id), time('createdAt')),
+        write(shift, { pendingId: id + 1 }, merge()));
+      await commit(staff, 403, ...duplicate('out', id));
+      const exitTime = (await db.doc(exit).get()).get('createdAt');
+      await commit(admin, 200, write(exit, review, merge('reviewedAt')),
+        write(shift, { pendingId: null, openId: null, lastEntryAt: entryTime }, merge()),
+        write(record, { clockOut: exitTime, exitId: id + 1 }, merge()));
+      await check(staff, `/${record}`, 200);
+      await check(other, `/${record}`, 403);
+      const saved = await db.doc(record).get();
+      assert.ok(saved.get('clockIn').isEqual(entryTime));
+      assert.ok(saved.get('clockOut').isEqual(exitTime));
+      await commit(staff, 403, ...duplicate('out', id));
+      await commit(staff, 403, ...duplicate('in', null));
+    }
+  }
   try {
     const admin = await signInAs('administrador');
     const seller = await signInAs('vendedor');
@@ -152,6 +218,11 @@ test('Firebase aplica permisos y transacciones de operaciones para los tres role
     await check(unknown, `/personal/${unknown.uid}`, 403, 'PATCH', adminRole);
     await check(admin, workerPath, 403, 'PATCH', adminRole);
     await check(admin, sellerPath, 403, 'DELETE');
+
+    if (process.env.VENDIA_TEST_SCOPE === 'attendance') {
+      await verifyAttendance(admin, seller, worker);
+      return;
+    }
 
     const category = doc('categorias/101');
     const location = doc('ubicaciones/102');
@@ -295,40 +366,7 @@ test('Firebase aplica permisos y transacciones de operaciones para los tres role
     assert.equal((await db.doc(paidOrder).get()).get('paymentId'), 116);
     assert.equal((await db.doc(importedPayment).get()).get('changeCents'), 500);
 
-    const shift = doc(`turnos/${worker.uid}`);
-    const shiftData = { name: 'Turno prueba', starts: '08:00', ends: '17:00', days: [1, 2, 3, 4, 5], pendingId: null, openId: null };
-    await commit(worker, 403, write(shift, shiftData));
-    await commit(admin, 200, write(shift, shiftData));
-    const entry = doc('solicitudesAsistencia/108');
-    const request = (id, kind, openId) => ({
-      id, workerUid: worker.uid, worker: worker.name, shift: shiftData.name, starts: shiftData.starts,
-      ends: shiftData.ends, kind, openId, status: 'pending', reviewedAt: null, reviewer: null, note: null,
-    });
-    const punch = write(entry, request(108, 'in', null), time('createdAt'));
-    await commit(worker, 403, punch);
-    await commit(worker, 200, punch, write(shift, { pendingId: 108 }, merge()));
-    await check(seller, `/${entry}`, 403);
-    const entryTime = (await db.doc(entry).get()).get('createdAt');
-    const record = doc('jornadas/108');
-    const review = { status: 'approved', reviewer: admin.name, note: '' };
-    const approveEntry = [
-      write(entry, review, merge('reviewedAt')),
-      write(shift, { pendingId: null, openId: 108 }, merge()),
-      write(record, {
-        id: 108, workerUid: worker.uid, worker: worker.name, shift: shiftData.name, starts: shiftData.starts,
-        ends: shiftData.ends, clockIn: entryTime, clockOut: null, exitId: null,
-      }),
-    ];
-    await commit(worker, 403, ...approveEntry);
-    await commit(admin, 403, ...approveEntry.slice(0, 2));
-    await commit(admin, 200, ...approveEntry);
-    const exit = doc('solicitudesAsistencia/109');
-    await commit(worker, 200, write(exit, request(109, 'out', 108), time('createdAt')), write(shift, { pendingId: 109 }, merge()));
-    const exitTime = (await db.doc(exit).get()).get('createdAt');
-    await commit(admin, 200, write(exit, review, merge('reviewedAt')), write(shift, { pendingId: null, openId: null }, merge()),
-      write(record, { clockOut: exitTime, exitId: 109 }, merge()));
-    await check(worker, `/${record}`, 200);
-    await check(seller, `/${record}`, 403);
+    await verifyAttendance(admin, seller, worker);
 
     const incident = doc('incidencias/110');
     const incidentData = {

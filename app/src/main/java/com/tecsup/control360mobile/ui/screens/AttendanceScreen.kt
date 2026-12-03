@@ -101,8 +101,9 @@ private fun ShiftPanel(state: AttendanceState, busy: Boolean, onPunch: (Punch) -
                 if (!it.workingToday) Text("Día fuera del turno habitual.", color = Mist, style = MaterialTheme.typography.bodySmall)
             }
             when {
-                !state.linked -> InfoLine("Tu cuenta requiere una ficha de trabajador y un turno asignado.", tint = Amber)
+                !state.linked -> InfoLine("Pide a Administración que asigne tu ficha y turno desde Gestionar cuentas.", tint = Amber)
                 state.pending -> InfoLine("Tienes una solicitud pendiente de revisión.", tint = Amber)
+                state.completedToday -> InfoLine("Ya completaste la jornada de hoy.", R.drawable.ic_check, Emerald)
                 state.canRequest -> {
                     val action = if (state.open) Punch.OUT else Punch.IN
                     PrimaryButton(

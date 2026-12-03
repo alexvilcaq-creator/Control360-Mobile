@@ -115,7 +115,7 @@ internal fun FirebaseShiftScreen(model: FirebaseShiftViewModel) {
     val state by model.detail.collectAsStateWithLifecycle()
     val labels = listOf("Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom")
     ScreenColumn {
-        PageTitle("Turno de trabajo", "Horario de Lima (UTC−05)")
+        PageTitle("Ficha y turno de trabajo", "Horario de Lima (UTC−05)")
         FirebaseOperationFeedback(state)
         ContentPanel(state.content, model::refresh) { schedule, _ ->
             var name by rememberSaveable(schedule) { mutableStateOf(schedule?.name.orEmpty()) }
