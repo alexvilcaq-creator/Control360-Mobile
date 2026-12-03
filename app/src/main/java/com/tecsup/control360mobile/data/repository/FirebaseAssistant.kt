@@ -177,10 +177,14 @@ private fun planSchema(role: Role): Schema {
         "inventory" to Schema.enumeration(AssistantInventoryFilter.entries.map { it.name }),
         "detail" to Schema.enumeration(AssistantDetail.entries.map { it.name }),
     )
+    val allowedFilters = if (role.canUsePayments) filters + ("highestPrice" to Schema.boolean()) else filters
     val topic = Schema.enumeration(AssistantTopic.entries.filter { it.allows(role) }.map { it.name })
     return Schema.obj(
         mapOf(
-            "queries" to Schema.array(Schema.obj(mapOf("topic" to topic) + filters, optionalProperties = filters.keys.toList()), maxItems = 4),
+            "queries" to Schema.array(
+                Schema.obj(mapOf("topic" to topic) + allowedFilters, optionalProperties = allowedFilters.keys.toList()),
+                maxItems = 4,
+            ),
             "clarification" to Schema.enumeration(AssistantClarification.entries.map { it.name }, nullable = true),
         ), optionalProperties = listOf("clarification"),
     )
@@ -245,6 +249,11 @@ private val PLAN_INSTRUCTIONS = """
     Solo ORDERS, PREPARATION, PAYMENTS, INCIDENTS y ATTENDANCE permiten filtrar por fecha. Para un día usa la misma fecha en ambos extremos.
     El stock actual se consulta en INVENTORY. Para reposición usa LOW y LIST. LOCATION muestra dónde están los productos
     seleccionados por nombre, SKU o filtro. Para los estantes registrados sin mencionar un producto usa LOCATIONS.
+    Para «dame la lista de productos», usa INVENTORY con detail LIST y omite term si no hay un nombre, SKU o categoría.
+    Tras un resumen de INVENTORY, «¿cuáles son esos productos?» usa el índice previous de ese inventario y detail LIST.
+    Si el mensaje habilita precios, «¿cuál es el producto más caro o costoso?» usa INVENTORY con highestPrice true y
+    detail LIST. No confundas precio de venta con costo de compra. Si pregunta por el más caro de esos productos,
+    usa previous para conservar sus filtros. Para una lista general ignora cualquier criterio anterior de mayor precio.
     Para saber dónde recoger los productos de un pedido, usa ORDERS con detail LOCATION y su código en term.
     Para ubicar los artículos de los pedidos por preparar, usa PREPARATION con detail LOCATION.
     Para pedidos completados usa ORDERS con estado delivered. Los importes cobrados se consultan en PAYMENTS.

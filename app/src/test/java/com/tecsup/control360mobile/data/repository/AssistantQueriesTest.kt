@@ -85,6 +85,41 @@ class AssistantQueriesTest {
         assertTrue(assistant.read(listOf(lookup.copy(term = "té"))).single().lines.any { "Ubicación sin registrar" in it })
     }
 
+    @Test fun listingAfterTheInventorySummaryReturnsProductNamesAndLinks() = runBlocking {
+        val catalog = (1L..8).map { product(it, "Producto $it", 8, 2, 0, null) }
+        val assistant = queryReader(Role.ADMIN, products = { catalog })
+        val summary = AssistantQuery(AssistantTopic.INVENTORY)
+        assertTrue(assistant.read(listOf(summary)).single().lines.first().startsWith("8 productos activos"))
+        val followUp = AssistantPlan.parse(
+            """{"queries":[{"topic":"INVENTORY","previous":0,"detail":"LIST"}]}""", today, AssistantContext(listOf(summary)),
+        )
+        val listing = assistant.read(followUp.queries).single()
+        assertEquals("Lista de productos", listing.title)
+        assertEquals(catalog.map(Product::id), listing.links.map { (it as AssistantLink.Product).id })
+        assertTrue(catalog.all { product -> listing.lines.any { "${product.name} (${product.sku})" in it } })
+    }
+
+    @Test fun highestSellingPriceUsesNumericComparisonAndReportsTiesAmongActiveProducts() = runBlocking {
+        val catalog = listOf(
+            product(1, "Té", 5, 2, 0, null).copy(price = "9.90"),
+            product(2, "Café", 0, 2, 0, 42).copy(price = "12.00"),
+            product(3, "Cacao", 4, 2, 0, 43).copy(price = "12.0"),
+            product(4, "Retirado", 4, 2, 0, null).copy(price = "99.99", active = false),
+        )
+        val assistant = queryReader(Role.ADMIN, products = { catalog })
+        val plan = AssistantPlan.parse(
+            """{"queries":[{"topic":"INVENTORY","highestPrice":true,"detail":"LIST"}]}""", today,
+        )
+        val result = assistant.read(plan.queries).single()
+        assertEquals(listOf(2L, 3L), result.links.map { (it as AssistantLink.Product).id })
+        assertTrue(result.lines.first().startsWith("2 productos empatan"))
+        assertTrue(result.lines.any { "Café" in it && "S/ 12.00" in it })
+        val location = AssistantPlan.parse(
+            """{"queries":[{"topic":"INVENTORY","previous":0,"detail":"LOCATION"}]}""", today, AssistantContext(plan.queries),
+        )
+        assertEquals(listOf(42L, 43L), assistant.read(location.queries).single().links.map { (it as AssistantLink.Shelf).id })
+    }
+
     @Test fun countsOrdersIncidentsAndPaymentsUsingLimaDatesAndBusinessStatuses() = runBlocking {
         val assistant = queryReader(Role.ADMIN,
             orders = { listOf(
@@ -122,6 +157,9 @@ class AssistantQueriesTest {
         assertFalse(read)
         val worker = queryReader(Role.WAREHOUSE, payments = { error("Cobros no autorizados") })
         assertEquals(403, (runCatching { worker.read(listOf(AssistantQuery(AssistantTopic.PAYMENTS))) }.exceptionOrNull() as OperationError).status)
+        val workerInventory = queryReader(Role.WAREHOUSE, products = { error("Precios no autorizados") })
+        val price = AssistantQuery(AssistantTopic.INVENTORY, highestPrice = true)
+        assertEquals(403, (runCatching { workerInventory.read(listOf(price)) }.exceptionOrNull() as OperationError).status)
         assertFalse(assistantPlanPrompt("Hola", AssistantContext(), Role.SELLER, today).contains("SHIFTS"))
     }
 

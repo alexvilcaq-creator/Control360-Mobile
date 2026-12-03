@@ -9,7 +9,7 @@ import com.tecsup.control360mobile.domain.Role
 import java.time.LocalDate
 
 internal enum class AssistantTopic(val guidance: String) {
-    INVENTORY("stock actual disponible, reservado y mínimo; precios, reposición y ubicación de productos"),
+    INVENTORY("stock actual disponible, reservado y mínimo; reposición y ubicación de productos"),
     ORDERS("pedidos por su fecha de registro y su estado actual; para ventas totales usa PAYMENTS"),
     PREPARATION("cantidades de productos por preparar en pedidos aceptados o en preparación"),
     LOCATIONS("estantes registrados por zona o pasillo; la ubicación de un producto se consulta en INVENTORY"),
@@ -41,6 +41,7 @@ internal data class AssistantQuery(
     val state: String? = null,
     val from: LocalDate? = null,
     val to: LocalDate? = null,
+    val highestPrice: Boolean = false,
 )
 
 internal data class AssistantContext(
@@ -70,6 +71,11 @@ internal data class AssistantPlan(val queries: List<AssistantQuery>, val clarifi
                 val to = row.string("to")?.let(LocalDate::parse) ?: start ?: previous?.to ?: from
                 require(from == null || topic.usesPeriod && to != null && from <= to && to <= today)
                 require(to == null || from != null)
+                val highestPrice = row.get("highestPrice")?.takeUnless { it.isJsonNull }?.let {
+                    require(it.asJsonPrimitive.isBoolean)
+                    it.asBoolean
+                } ?: previous?.highestPrice ?: false
+                require(!highestPrice || topic == AssistantTopic.INVENTORY)
                 AssistantQuery(
                     topic,
                     term = row.string("term")?.take(100)?.takeIf { it.isNotBlank() } ?: previous?.term,
@@ -80,6 +86,7 @@ internal data class AssistantPlan(val queries: List<AssistantQuery>, val clarifi
                     state = row.string("state")?.also { require(it in topic.states()) } ?: previous?.state,
                     from = from,
                     to = to,
+                    highestPrice = highestPrice,
                 )
             }.orEmpty().distinct()
             require(queries.size <= 4 && (queries.isNotEmpty()) != (clarification != null))
@@ -119,6 +126,7 @@ internal fun assistantPlanPrompt(
             "topic" to query.topic.name, "term" to query.term, "inventory" to query.inventory.name,
             "detail" to query.detail.name, "state" to query.state,
             "from" to query.from?.toString(), "to" to query.to?.toString(),
+            "highestPrice" to true.takeIf { query.highestPrice },
         ).filterValues { it != null }
     }
     return buildString {
@@ -126,6 +134,9 @@ internal fun assistantPlanPrompt(
         appendLine("Operaciones habilitadas para ${role.label}:")
         AssistantTopic.entries.filter { it.allows(role) }.forEach { topic ->
             appendLine("- ${topic.name}: ${topic.guidance}. Estados: ${topic.states().joinToString().ifEmpty { "ninguno" }}.")
+        }
+        if (role.canUsePayments) {
+            appendLine("INVENTORY permite consultar el precio de venta. Para el mayor precio usa highestPrice: true.")
         }
         if (role == Role.SELLER) appendLine("ORDERS y PAYMENTS solo incluyen los registros del vendedor autenticado.")
         if (role == Role.WAREHOUSE) appendLine("ORDERS y PREPARATION solo incluyen sus pedidos asignados.")

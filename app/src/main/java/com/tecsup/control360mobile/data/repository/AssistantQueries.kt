@@ -26,7 +26,7 @@ internal class AssistantQueries(
 ) {
     suspend fun read(plan: List<AssistantQuery>): List<AssistantSection> {
         // Check every operation before starting any read, including mixed requests.
-        if (plan.any { !it.topic.allows(role) }) throw OperationError(
+        if (plan.any { !it.topic.allows(role) || it.highestPrice && !role.canUsePayments }) throw OperationError(
             "Tu puesto no tiene permiso para una parte de esta consulta. Pregunta por los módulos disponibles para tu cuenta.", 403,
         )
         var catalog: List<Product>? = null
@@ -50,15 +50,23 @@ internal class AssistantQueries(
     }
 
     private fun inventory(query: AssistantQuery, catalog: List<Product>): AssistantSection {
-        val (title, products) = when (query.inventory) {
+        val (filterTitle, products) = when (query.inventory) {
             AssistantInventoryFilter.ALL -> "Inventario actual" to catalog
             AssistantInventoryFilter.LOW -> "Productos en el mínimo o por debajo" to catalog.filter { it.active && it.lowStock }
             AssistantInventoryFilter.OUT -> "Productos agotados" to catalog.filter { it.active && it.stock == 0 }
             AssistantInventoryFilter.AVAILABLE -> "Productos disponibles" to catalog.filter { it.active && it.stock > 0 }
         }
-        val matches = products.filter { it.matches(query.term) }
-        if (matches.isEmpty()) return emptySection(title)
-        if (query.detail == AssistantDetail.SUMMARY && query.term == null && query.inventory == AssistantInventoryFilter.ALL) {
+        val title = when {
+            query.highestPrice -> "Mayor precio de venta"
+            query.inventory == AssistantInventoryFilter.ALL && query.detail == AssistantDetail.LIST -> "Lista de productos"
+            else -> filterTitle
+        }
+        val filtered = products.filter { it.matches(query.term) && (!query.highestPrice || it.active) }
+        if (filtered.isEmpty()) return emptySection(title)
+        val matches = if (query.highestPrice) highestPriced(filtered) else filtered
+        if (!query.highestPrice && query.detail == AssistantDetail.SUMMARY && query.term == null &&
+            query.inventory == AssistantInventoryFilter.ALL
+        ) {
             val active = matches.filter(Product::active)
             return AssistantSection(title, buildList {
                 add("${active.size} productos activos, de ${matches.size} visibles en el catálogo.")
@@ -72,7 +80,8 @@ internal class AssistantQueries(
         }
         val visible = matches.sortedWith(compareBy<Product> { it.stock }.thenBy { it.name }).take(DETAIL_LIMIT)
         return AssistantSection(title, buildList {
-            add("${matches.size} productos coinciden con la consulta.")
+            if (!query.highestPrice) add("${matches.size} productos coinciden con la consulta.")
+            else if (matches.size > 1) add("${matches.size} productos empatan en el mayor precio de venta.")
             if (matches.size > visible.size) add("Se muestran los primeros ${visible.size}. Puedes precisar el nombre o SKU.")
             visible.forEach { product ->
                 val place = product.location ?: "Ubicación sin registrar"
@@ -89,6 +98,15 @@ internal class AssistantQueries(
                 AssistantLink.Shelf(id, place, "Ver ${product.name} en el mapa")
             } else AssistantLink.Product(product.id, "Ver ${product.name}")
         })
+    }
+
+    private fun highestPriced(products: List<Product>): List<Product> {
+        val prices = products.map { product ->
+            product.price.toBigDecimalOrNull()
+                ?: throw OperationError("Hay productos con un precio de venta incompleto. Revisa sus fichas de inventario.", 422)
+        }
+        val maximum = prices.max()
+        return products.filterIndexed { index, _ -> prices[index].compareTo(maximum) == 0 }
     }
 
     private fun locations(query: AssistantQuery, locations: List<WarehouseLocation>): AssistantSection {
