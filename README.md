@@ -8,7 +8,7 @@ Aplicación Android para supervisar pedidos, ubicar productos, consultar existen
 2. Instala **Android SDK Platform 37.0** y **Android SDK Build-Tools 36.0.0** en SDK Manager.
 3. Selecciona **JDK 25** como Gradle JDK y sincroniza. El proyecto usa el wrapper de **Gradle 9.5.0**.
 4. Selecciona la configuración **app**. Ejecuta en Android **API 26 o superior**. Si usas un teléfono, activa la depuración USB y autoriza tu equipo.
-5. En **Iniciar sesión**, escribe el correo y la contraseña de tu cuenta Firebase para abrir el panel de tu rol. Para las operaciones pendientes de migración, accede con tu cuenta anterior mediante **Usar servidor Django**. Para practicar, elige **Probar con datos de ejemplo** y selecciona un perfil.
+5. En **Iniciar sesión**, escribe el correo y la contraseña de tu cuenta Firebase para abrir el panel de tu rol. Para practicar, elige **Probar con datos de ejemplo** y selecciona un perfil.
 
 Configura Authentication y Firestore siguiendo la [guía de migración a Firebase](docs/firebase.md). El modo demostración funciona sin servidor. Puedes crear un pedido ficticio en Ventas y prepararlo al cambiar a Almacén. Los datos de ejemplo se mantienen en memoria mientras el proceso sigue activo. Usa el [código de ejemplo](docs/evidencias/codigo-demo.png) para probar el lector desde otro dispositivo o escribe el SKU `ABA-001`.
 
@@ -16,10 +16,10 @@ Configura Authentication y Firestore siguiendo la [guía de migración a Firebas
 
 | Módulo | Comportamiento |
 | --- | --- |
-| Acceso | Correo y contraseña con Firebase Authentication y verificación del perfil en Firestore. Acceso a Django y modo demostración disponibles durante la migración. |
+| Acceso | Correo y contraseña con Firebase Authentication, perfil verificado en Firestore y modo demostración independiente. |
 | Cuentas Firebase | Directorio de Ventas y Almacén, edición de perfiles, activación de acceso y turnos. El alta en Authentication se realiza desde Firebase Console. |
 | Inicio | Métricas de pedidos e inventario, tendencia de siete días, actividad y accesos con filtros. |
-| Pedidos | Búsqueda, historial, asignación, preparación y entrega de pedidos importados a Firestore. La creación y cancelación con stock siguen en Django durante la migración. |
+| Pedidos | Creación y reserva de existencias en Firestore, búsqueda, asignación, preparación, entrega y cancelación de pedidos con reservas registradas. |
 | Inventario | Fotos con Coil, alertas por stock bajo, ficha con zona, pasillo y estante, escáner y ajuste de existencias para administración. |
 | Mapa de ubicaciones | Tiendas, sucursales y almacenes guardados en el dispositivo. Incluye marcadores en Maps Compose y la acción **Cómo llegar**. |
 | Mapa del almacén | Plano interno con estantes seleccionables, zoom y búsqueda por nombre o SKU. Usa las ubicaciones registradas y el stock del catálogo de Django. |

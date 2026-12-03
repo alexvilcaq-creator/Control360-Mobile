@@ -45,6 +45,14 @@ node .\firebase\link-staff.mjs ID_DE_TU_PROYECTO $UidVendia seller $NombreVendia
 
 Las colecciones `productos`, `categorias`, `ubicaciones` y `movimientosStock` respaldan el inventario. `clientes`, `pedidos` y `cobros` respaldan el flujo comercial. `turnos`, `solicitudesAsistencia`, `jornadas`, `incidencias` y `lecturasAvisos` respaldan personal y operaciones. Las alertas en Android se comprueban periódicamente con WorkManager y respetan el permiso de notificaciones.
 
+## Pedidos y stock en Spark
+
+**Ventas → Añadir pedido** reserva cada partida con una transacción que verifica el producto, el precio, el saldo disponible y la clave de solicitud. Almacén ve el pedido cuando se confirmaron todas las partidas. Reintentar la misma solicitud conserva el identificador del pedido.
+
+Si el envío se interrumpe, abre **Pedidos → Reservas pendientes**. Ventas puede reanudar sus propias reservas o devolver las existencias. Administración puede revisar y liberar cualquier reserva pendiente. Las unidades confirmadas en una reserva siguen retenidas hasta completar la operación o liberarlas.
+
+Ventas puede cancelar su pedido pendiente. Administración también puede cancelar antes de confirmar la entrega. Si el pedido está cobrado, administración debe anular el cobro primero. Al cancelar se devuelve cada partida una sola vez y al confirmar la entrega se consume la reserva. Si se interrumpe alguna de estas operaciones, vuelve a abrir el pedido y continúa la acción desde su ficha.
+
 ## Importar pedidos existentes
 
 Un operador con las credenciales temporales puede importar un archivo JSON preparado a partir de pedidos reales exportados de Django. El archivo es una lista con los campos `id`, `customerId`, `sellerUid`, `workerUid` (o `null`), `status`, `totalCents`, `createdAt`, `updatedAt`, `items` y `payment`. Las fechas usan ISO 8601 y cada partida contiene `productId` y `quantity`. Asocia antes los identificadores a clientes y productos existentes de Firestore y los UID a perfiles de Ventas y Almacén.
@@ -55,7 +63,7 @@ Un operador con las credenciales temporales puede importar un archivo JSON prepa
 node .\firebase\import-orders.mjs ID_DE_TU_PROYECTO .\pedidos-reales.json
 ```
 
-El vendedor puede seguir y entregar sus pedidos importados. Almacén puede aceptar los pendientes y preparar sus asignaciones. Administración puede asignar operarios, supervisar y registrar o anular cobros. Los cobros registran operaciones confirmadas por el personal.
+El vendedor puede seguir y entregar sus pedidos importados. Almacén puede aceptar los pendientes y preparar sus asignaciones. Administración puede asignar operarios, supervisar y registrar o anular cobros. La cancelación con devolución de stock se habilita para pedidos con una reserva registrada por Vendia en Firestore. Para resolver una cancelación histórica, el operador debe reconciliar los saldos de origen antes de ajustar el inventario.
 
 ## Vendia IA con Firebase AI Logic
 
@@ -63,9 +71,9 @@ Configura **Firebase AI Logic** con **Gemini Developer API** y comprueba que el 
 
 ## Operaciones pendientes de un servicio privilegiado
 
-El alta y los cambios de correo o contraseña de Firebase Authentication desde la app requieren el Admin SDK en un servicio autorizado. La creación y cancelación de pedidos requieren validar hasta 30 partidas, cantidades y precios, reservar o devolver el stock y confirmar una sola vez por clave de solicitud. Las reglas de Firestore tienen un límite de accesos a documentos por transacción que impide verificar el flujo atómico completo desde Android. Esas operaciones pueden desplegarse con Cloud Functions cuando se autorice Blaze. [Límites de reglas de Firestore](https://firebase.google.com/docs/firestore/security/rules-conditions#access_call_limits)
+El alta y los cambios de correo o contraseña de Firebase Authentication desde la app requieren el Admin SDK en un servicio autorizado. En Spark, crea o actualiza la cuenta en Firebase Console y vincula el perfil con el procedimiento de esta guía. La creación, preparación y cancelación de pedidos nuevos pueden operar en Spark mediante transacciones vinculadas por partida. [Límites de reglas de Firestore](https://firebase.google.com/docs/firestore/security/rules-conditions#access_call_limits)
 
-Durante la migración, abre **Usar servidor Django** para las operaciones aún pendientes. Para practicar con datos separados, abre **Probar con datos de ejemplo**.
+Con la app Android registrada en Firebase, el acceso de Vendia usa Firebase Authentication. Para practicar con datos separados, abre **Probar con datos de ejemplo**.
 
 ## Probar los permisos de forma local
 
