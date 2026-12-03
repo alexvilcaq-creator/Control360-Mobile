@@ -42,7 +42,7 @@ internal class FirebaseAssistant(private val store: FirebaseStore, private val q
         requireAppCheck()
         val sanitized = question.forGemini()
         val today = LocalDate.now(vendiaZone)
-        val plan = AssistantPlan.parse(
+        val plan = AdminAssistantQuestion.plan(sanitized, store.role, today) ?: AssistantPlan.parse(
             generate(PLAN_INSTRUCTIONS, assistantPlanPrompt(sanitized, context, store.role, today), planSchema(store.role)), today, context,
         )
         checkProfile()

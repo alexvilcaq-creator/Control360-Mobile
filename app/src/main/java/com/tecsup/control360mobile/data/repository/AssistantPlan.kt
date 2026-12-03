@@ -5,6 +5,7 @@ import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import com.tecsup.control360mobile.domain.AssistantAnswer
 import com.tecsup.control360mobile.domain.OperationError
+import com.tecsup.control360mobile.domain.OrderStatus
 import com.tecsup.control360mobile.domain.Role
 import java.time.LocalDate
 
@@ -54,6 +55,42 @@ internal data class AssistantTurn(
     val answer: AssistantAnswer,
     val context: AssistantContext,
 )
+
+internal enum class AdminAssistantQuestion(val text: String, vararg variants: String) {
+    RESTOCK("¿Qué productos necesitan reposición?", "¿Qué productos tienen stock bajo?"),
+    ORDERS_AND_PAYMENTS_TODAY("¿Cómo van los pedidos y los cobros de hoy?", "¿Cómo van los pedidos y cobros de hoy?"),
+    INCIDENTS_THIS_WEEK("¿Cuántas incidencias hubo esta semana?", "¿Cuántas incidencias se registraron esta semana?"),
+    PENDING_ORDERS("¿Cuántos pedidos pendientes hay?", "¿Cuántos pedidos están pendientes?");
+
+    private val recognized = (listOf(text) + variants).map(String::searchable)
+
+    private fun queries(today: LocalDate): List<AssistantQuery> = when (this) {
+        RESTOCK -> listOf(AssistantQuery(
+            AssistantTopic.INVENTORY, inventory = AssistantInventoryFilter.LOW, detail = AssistantDetail.LIST,
+        ))
+        ORDERS_AND_PAYMENTS_TODAY -> listOf(
+            AssistantQuery(AssistantTopic.ORDERS, from = today, to = today),
+            AssistantQuery(AssistantTopic.PAYMENTS, from = today, to = today),
+        )
+        INCIDENTS_THIS_WEEK -> listOf(AssistantQuery(
+            AssistantTopic.INCIDENTS, from = today.minusDays((today.dayOfWeek.value - 1).toLong()), to = today,
+        ))
+        PENDING_ORDERS -> listOf(AssistantQuery(
+            AssistantTopic.ORDERS, state = OrderStatus.PENDING.code,
+            calculation = AssistantCalculation(AssistantOperation.COUNT),
+        ))
+    }
+
+    companion object {
+        val suggestions = listOf(RESTOCK, ORDERS_AND_PAYMENTS_TODAY, INCIDENTS_THIS_WEEK).map(AdminAssistantQuestion::text)
+
+        fun plan(question: String, role: Role, today: LocalDate): AssistantPlan? {
+            if (role != Role.ADMIN) return null
+            val normalized = question.searchable()
+            return entries.firstOrNull { normalized in it.recognized }?.let { AssistantPlan(it.queries(today), null) }
+        }
+    }
+}
 
 internal data class AssistantPlan(val queries: List<AssistantQuery>, val clarification: AssistantClarification?) {
     companion object {

@@ -358,7 +358,7 @@ private fun String?.matches(vararg fields: String): Boolean {
 
 private val accents = Regex("\\p{M}+")
 private val separators = Regex("[^\\p{L}\\p{N}]+")
-private fun String.searchable() = Normalizer.normalize(lowercase(Locale.ROOT), Normalizer.Form.NFD)
+internal fun String.searchable() = Normalizer.normalize(lowercase(Locale.ROOT), Normalizer.Form.NFD)
     .replace(accents, "").replace(separators, " ").trim()
 
 private data class AssistantPeriod<T>(val records: List<T>, val note: String?)

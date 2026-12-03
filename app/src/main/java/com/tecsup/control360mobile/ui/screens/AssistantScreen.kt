@@ -17,6 +17,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tecsup.control360mobile.R
+import com.tecsup.control360mobile.data.repository.AdminAssistantQuestion
 import com.tecsup.control360mobile.domain.AiScope
 import com.tecsup.control360mobile.domain.AssistantLink
 import com.tecsup.control360mobile.domain.Role
@@ -46,7 +47,7 @@ internal fun AssistantScreen(
         AiScope.WAREHOUSE -> "Resume la situación del almacén."
     }
     val suggestions = if (firebase) when (role) {
-        Role.ADMIN -> listOf("¿Qué productos necesitan reposición?", "¿Cómo van los pedidos y los cobros de hoy?", "¿Cuántas incidencias hubo esta semana?")
+        Role.ADMIN -> AdminAssistantQuestion.suggestions
         Role.SELLER -> listOf("¿Qué productos están disponibles?", "¿Cómo van mis pedidos de hoy?", "¿Cuánto he cobrado esta semana?")
         Role.WAREHOUSE -> listOf("¿Qué pedidos tengo en preparación?", "¿Qué productos debo preparar?", "¿Qué estantes están registrados?")
     } else listOf(example)

@@ -9,6 +9,41 @@ import org.junit.Test
 class AssistantQueriesTest {
     private val today = LocalDate.parse("2026-12-03")
 
+    @Test fun administratorSuggestionsReadCurrentRecordsWithTheExpectedScope() = runBlocking {
+        val assistant = queryReader(
+            Role.ADMIN,
+            products = { listOf(product(1, "Té", 1, 2, 0, null), product(2, "Café", 5, 2, 0, null)) },
+            orders = { listOf(
+                order(1, OrderStatus.PENDING, "2026-12-03T05:00:00Z"),
+                order(2, OrderStatus.PREPARING, "2026-12-03T04:59:59Z"),
+            ) },
+            payments = { listOf(payment("paid", "10.10"), payment("voided", "90.00")) },
+            incidents = { listOf(
+                InventoryIncident(1, null, "Privado", "lost", "", IncidentStatus.OPEN, "2026-11-30T05:00:00Z"),
+                InventoryIncident(2, null, "Privado", "other", "", IncidentStatus.RESOLVED, "2026-12-03T10:30:00Z"),
+                InventoryIncident(3, null, "Privado", "other", "", IncidentStatus.RESOLVED, "2026-11-30T04:59:59Z"),
+            ) },
+        )
+        val (restock, sales, incidents) = AdminAssistantQuestion.suggestions.map { question ->
+            assistant.read(requireNotNull(AdminAssistantQuestion.plan(question, Role.ADMIN, today)).queries)
+        }
+        assertEquals(1L, (restock.single().links.single() as AssistantLink.Product).id)
+        assertTrue(sales[0].lines.contains("Pendiente: 1"))
+        assertFalse(sales[0].lines.any { "En preparación" in it })
+        assertTrue(sales[1].lines.contains("Total cobrado vigente: S/ 10.10"))
+        assertTrue(incidents.single().lines.containsAll(listOf("2 incidencias coinciden.", "Abierta: 1", "Resuelta: 1")))
+    }
+
+    @Test fun knownQuestionsNormalizePunctuationWithoutCapturingOtherFiltersOrRoles() {
+        val pending = AdminAssistantQuestion.plan("CUANTOS PEDIDOS ESTAN PENDIENTES", Role.ADMIN, today)
+        assertEquals(
+            AssistantQuery(AssistantTopic.ORDERS, state = "pending", calculation = AssistantCalculation(AssistantOperation.COUNT)),
+            pending?.queries?.single(),
+        )
+        assertNull(AdminAssistantQuestion.plan("¿Cuántas incidencias hubo esta semana en la zona A?", Role.ADMIN, today))
+        assertNull(AdminAssistantQuestion.plan(AdminAssistantQuestion.INCIDENTS_THIS_WEEK.text, Role.WAREHOUSE, today))
+    }
+
     @Test fun locatesProductsFromAnAuthorizedOrderUsingCurrentShelfIds() = runBlocking {
         val line = OrderItem(1, "BEB-001", "Té", 2, null)
         val current = WarehouseLocation(70, "A", "01", "A1")
