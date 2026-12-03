@@ -30,6 +30,7 @@ internal fun WarehouseMapScreen(viewModel: WarehouseMapViewModel, demo: Boolean,
     val query by viewModel.query.collectAsStateWithLifecycle()
     val matches by viewModel.matches.collectAsStateWithLifecycle()
     val locations = (locationState as? Content.Ready)?.data.orEmpty()
+    val plan = remember(locations) { WarehousePlanLayout(locations) }
     val byId = remember(locations) { locations.associateBy { it.id } }
     val selected = byId[selection]
     val listState = rememberLazyListState()
@@ -39,6 +40,13 @@ internal fun WarehouseMapScreen(viewModel: WarehouseMapViewModel, demo: Boolean,
     val showProduct: (Long) -> Unit = { id ->
         returningFromProduct = true
         openProduct(id)
+    }
+    fun locateShelf(id: Long) {
+        focus.clearFocus()
+        viewModel.select(id)
+        viewModel.search("")
+        focusRequest++
+        listState.requestScrollToItem(0)
     }
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
@@ -67,14 +75,11 @@ internal fun WarehouseMapScreen(viewModel: WarehouseMapViewModel, demo: Boolean,
                         val label = location?.label ?: product.locationLabel?.takeIf(String::isNotBlank)
                             ?: if (product.locationId == null) "Sin ubicación asignada" else "Estante fuera del plano"
                         MapProductRow(product, label, color = if (location != null) Sky else Mist) {
-                            focus.clearFocus()
                             if (location == null) {
+                                focus.clearFocus()
                                 showProduct(product.id)
                             } else {
-                                viewModel.select(location.id)
-                                viewModel.search("")
-                                focusRequest++
-                                listState.requestScrollToItem(0)
+                                locateShelf(location.id)
                             }
                         }
                     }
@@ -101,16 +106,14 @@ internal fun WarehouseMapScreen(viewModel: WarehouseMapViewModel, demo: Boolean,
                 }
             }
             when (val data = locationState) {
-                is Content.Ready -> if (data.data.isEmpty()) {
-                    item("empty-map") {
-                        StatePanel("Sin ubicaciones de almacén", "Registra zonas, pasillos y estantes en el sistema web.", R.drawable.ic_map)
-                    }
-                } else {
+                is Content.Ready -> {
                     item("plan") {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             CacheNotice(data.cachedAt)
-                            WarehousePlan(locations, selected?.id, focusRequest, viewModel::select)
-                            if (selected == null) {
+                            WarehousePlan(plan, selected, focusRequest, viewModel::select)
+                            if (locations.isEmpty()) {
+                                InfoLine("Los estantes registrados por Administración aparecerán en el plano.")
+                            } else if (selected == null && plan.zones.any { zone -> zone.racks.any { it.locations.isNotEmpty() } }) {
                                 Text("Toca un estante para ver su contenido.", color = Mist, style = MaterialTheme.typography.bodySmall)
                             }
                         }
@@ -120,6 +123,9 @@ internal fun WarehouseMapScreen(viewModel: WarehouseMapViewModel, demo: Boolean,
             }
 
             if (selected != null) {
+                if (plan.rackFor(selected.id) == null) item("outside-plan") {
+                    InfoLine("Esta ubicación está registrada fuera del plano de las zonas A a D.", tint = Sky)
+                }
                 when (val data = catalog) {
                     is Content.Ready -> {
                         val products = data.data.at(selected.id)
@@ -133,6 +139,18 @@ internal fun WarehouseMapScreen(viewModel: WarehouseMapViewModel, demo: Boolean,
                         }
                     }
                     else -> item("shelf-status") { ContentPanel(data, viewModel::loadCatalog) { _, _ -> } }
+                }
+            }
+            if (plan.additionalLocations.isNotEmpty()) {
+                item("additional-heading") { SectionHeading("Ubicaciones adicionales") }
+                items(plan.additionalLocations, key = { "location/${it.id}" }) { location ->
+                    Panel(onClick = { locateShelf(location.id) }, padding = 12.dp) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            IconTile(R.drawable.ic_map, Sky, 34.dp)
+                            Text(location.label, modifier = Modifier.weight(1f))
+                            Glyph(R.drawable.ic_next, tint = Sky)
+                        }
+                    }
                 }
             }
         }

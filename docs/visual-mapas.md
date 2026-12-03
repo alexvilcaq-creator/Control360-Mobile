@@ -58,9 +58,11 @@ Vendia muestra la brújula azul con la caja naranja de la referencia, recreada c
 ## Probar el mapa del almacén
 
 1. Abre **Perfil → Mapa del almacén**. **Mapa** abre el plano y el buscador en la pestaña **Almacén**. En Ventas, el buscador consulta los productos activos.
-2. Toca un estante y consulta los productos que le corresponden. Usa dos dedos para acercar o alejar el plano y arrástralo para recorrerlo. También hay controles de zoom y de restablecimiento.
+2. Toca el bloque de un pasillo y elige el estante si hay varios registrados. El plano resalta la selección en naranja y muestra sus productos. Usa dos dedos para acercar o alejar el plano y arrástralo para recorrerlo. También hay controles de zoom y de restablecimiento.
 3. En la demostración busca `BEB-002` y toca **Agua mineral · 625 ml**. Se resalta el estante **B2 · E1** y se muestra su contenido. En una sesión real busca un SKU de tu catálogo.
 4. Para ir al plano desde un producto con ubicación, abre su ficha y toca **Ver estante en el mapa**.
 5. En un pedido, Almacén y Administración pueden tocar **Ver en el mapa** debajo de un producto. **Compartir lista de preparación** genera un texto con el código del pedido, los productos, las cantidades y sus estantes.
 
-El plano agrupa los registros de `GET api/v1/locations/` por zona. Cruza el ID del estante con el campo `location` de todas las páginas de `GET api/v1/products/`. Por ejemplo, la zona B con pasillo `02` se rotula `B2` dentro del plano y el estante conserva su código. Recepción, preparación, despacho y entrada orientan el esquema. La distribución es ilustrativa. Registra las ubicaciones reales en Control360 web para que aparezcan en Android.
+El plano dibujado en Compose conserva las zonas A y B arriba, C y D abajo, y las posiciones de recepción, preparación, despacho y entrada principal de la referencia. En una sesión Firebase, toma los estantes de `ubicaciones` y cruza sus identificadores con el campo `locationId` de `productos`. Los dos bloques de un pasillo muestran sus mismos estantes registrados. Por ejemplo, la zona B y el pasillo `02` corresponden a los bloques B2 y conservan el código de cada estante.
+
+Para añadir un estante, usa **Inventario → Categorías y ubicaciones** y asígnalo al producto. Pulsa **Actualizar** en el plano para cargar el catálogo más reciente. Los pasillos o zonas fuera de A1–D2 aparecen en **Ubicaciones adicionales** y se pueden seleccionar desde esa lista, desde la búsqueda o desde un pedido. Los bloques sin estantes registrados muestran solo la distribución del plano.

@@ -149,7 +149,7 @@ class DemoNavigationTest {
         compose.onNodeWithContentDescription("Perfil y ajustes").performClick()
         clickInColumn("Mapa del almacén")
         waitFor("Buscar producto")
-        waitFor("Plano esquemático")
+        waitFor("Plano del almacén")
         val map = compose.onNodeWithContentDescription("Plano interactivo del almacén")
         val initialZoom = map.fetchSemanticsNode().config[SemanticsProperties.StateDescription]
         map.performTouchInput {
@@ -161,8 +161,11 @@ class DemoNavigationTest {
         }
         assertNotEquals(initialZoom, map.fetchSemanticsNode().config[SemanticsProperties.StateDescription])
         compose.onNodeWithContentDescription("Restablecer plano").performClick()
+        compose.onNodeWithContentDescription("Pasillo B2 · fila inferior").performClick()
+        waitFor("Estantes del pasillo B2")
+        click("Zona B · Pasillo 02 · Estante E1")
         val shelf = compose.onNodeWithContentDescription("Zona B · Pasillo 02 · Estante E1")
-        shelf.performClick().assertIsSelected()
+        shelf.assertIsSelected()
         val list = compose.onNode(hasScrollToIndexAction())
         list.performScrollToNode(hasText("Agua mineral · 625 ml"))
         compose.onNodeWithText("Agua mineral · 625 ml").assertIsDisplayed()
@@ -171,7 +174,7 @@ class DemoNavigationTest {
         list.performScrollToIndex(0)
         compose.onNode(hasSetTextAction()).performTextInput("BEB-002")
         click("Agua mineral · 625 ml")
-        waitFor("Plano esquemático")
+        waitFor("Plano del almacén")
         compose.onNodeWithText("Estante B2 · E1").assertIsDisplayed()
         shelf.assertIsSelected()
         assertNotEquals(initialZoom, map.fetchSemanticsNode().config[SemanticsProperties.StateDescription])

@@ -5,6 +5,7 @@ import androidx.compose.ui.geometry.Size
 import com.tecsup.control360mobile.ui.components.WarehouseCamera
 import com.tecsup.control360mobile.ui.components.WarehousePlanLayout
 import com.tecsup.control360mobile.viewmodel.WarehouseCatalog
+import com.tecsup.control360mobile.viewmodel.resolveOrderShelf
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -51,22 +52,45 @@ class WarehouseMapTest {
     }
 
     @Test
-    fun planKeepsDistinctShelvesAndCanFocusAZoneBeyondTheOverview() {
-        val locations = (1L..32L).map { id ->
-            WarehouseLocation(id, "Zona ${id / 6}", "02", "E${id % 6}")
-        }
-        val plan = WarehousePlanLayout(locations)
-        val shelves = plan.zones.flatMap { it.shelves }
-        assertEquals(locations.map { it.id }, shelves.map { it.location.id })
-        assertEquals(shelves.size, shelves.map { it.bounds }.distinct().size)
+    fun referenceGeometryStaysFixedWhenFirestoreLocationsChange() {
+        val first = WarehouseLocation(1, "B", "02", "E1")
+        val second = WarehouseLocation(2, "Zona B", "Pasillo B02", "E4")
+        val extraAisle = WarehouseLocation(3, "A", "03", "E2")
+        val extraZone = WarehouseLocation(4, "E", "01", "E1")
+        val initial = WarehousePlanLayout(listOf(first))
+        val plan = WarehousePlanLayout(listOf(extraZone, second, first, extraAisle))
+        val racks = plan.zones.flatMap { it.racks }
 
-        val viewport = Size(312f, 388f)
+        assertEquals(listOf("A", "B", "C", "D"), plan.zones.map { it.name })
+        assertEquals(initial.zones.map { it.bounds }, plan.zones.map { it.bounds })
+        assertEquals(initial.zones.flatMap { it.racks }.map { it.bounds }, racks.map { it.bounds })
+        assertEquals(16, racks.map { it.bounds }.distinct().size)
+        assertEquals(listOf("A1", "A2", "A1", "A2"), plan.zones[0].racks.map { it.aisle })
+        assertTrue(plan.zones[1].bounds.left > plan.zones[0].bounds.right)
+        assertTrue(plan.zones[2].bounds.top > plan.zones[0].bounds.bottom)
+        assertTrue(plan.dispatch.left > plan.packing.right && plan.receiving.top > plan.packing.bottom)
+        assertEquals(setOf(extraAisle, extraZone), plan.additionalLocations.toSet())
+        assertEquals(setOf(first, second), plan.rackFor(first.id)?.locations?.toSet())
+        assertTrue(plan.rackFor(second.id)?.lower == true)
+        assertTrue(plan.rackFor(first.id, "B2/false")?.lower == false)
+        assertEquals(null, plan.rackFor(extraZone.id))
+    }
+
+    @Test
+    fun cameraFitsReferenceAndFocusesTheActualOrderShelf() {
+        val shelf = WarehouseLocation(40, "D", "02", "E2")
+        val plan = WarehousePlanLayout(listOf(shelf))
+        val viewport = Size(312f, 370f)
         val camera = WarehouseCamera().clamp(plan, viewport)
-        val target = shelves.last().bounds.center
-        assertFalse(camera.visibleBounds(plan, viewport).contains(target))
+        val target = checkNotNull(plan.rackFor(shelf.id)).bounds.center
+        assertTrue(camera.visibleBounds(plan, viewport).contains(target))
+        assertTrue(camera.visibleBounds(plan, viewport).contains(plan.walls.bottomRight - Offset(1f, 1f)))
         val focused = camera.focus(plan, viewport, target)
         assertTrue(focused.visibleBounds(plan, viewport).contains(target))
         assertEquals(3f, focused.move(plan, viewport, 10f, Offset.Zero, Offset.Zero).zoom)
         assertEquals(1f, focused.move(plan, viewport, .01f, Offset.Zero, Offset.Zero).zoom)
+        assertEquals(shelf, resolveOrderShelf(listOf(shelf), shelf.id, "Una etiqueta anterior"))
+        assertEquals(shelf, resolveOrderShelf(listOf(shelf), 999, "D / 02 / E2"))
+        assertEquals(null, resolveOrderShelf(listOf(shelf, shelf.copy(id = 41)), 999, "D / 02 / E2"))
     }
 }

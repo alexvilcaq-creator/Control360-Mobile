@@ -88,10 +88,12 @@ private object Route {
     fun orders(status: OrderStatus) = "orders?status=${status.code}"
     fun inventoryAlerts() = "inventory?low=true"
     fun incidents(productId: Long) = "incidents?product=$productId"
-    fun warehouseMap(locationId: Long?, label: String? = null): String = when {
-        locationId != null && locationId > 0L -> "$WAREHOUSE_MAP?location=$locationId"
-        label != null -> "$WAREHOUSE_MAP?label=${Uri.encode(label)}"
-        else -> WAREHOUSE_MAP
+    fun warehouseMap(locationId: Long?, label: String? = null): String {
+        val arguments = buildList {
+            if (locationId != null && locationId > 0L) add("location=$locationId")
+            if (!label.isNullOrBlank()) add("label=${Uri.encode(label)}")
+        }
+        return if (arguments.isEmpty()) WAREHOUSE_MAP else "$WAREHOUSE_MAP?${arguments.joinToString("&")}"
     }
 }
 

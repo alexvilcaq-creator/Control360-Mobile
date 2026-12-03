@@ -22,7 +22,7 @@ Configura Authentication y Firestore siguiendo la [guía de migración a Firebas
 | Pedidos | Creación y reserva de existencias en Firestore, búsqueda, asignación, preparación, entrega y cancelación de pedidos con reservas registradas. |
 | Inventario | Fotos con Coil, alertas por stock bajo, ficha con zona, pasillo y estante, escáner y ajuste de existencias para administración. |
 | Mapa de ubicaciones | Tiendas, sucursales y almacenes guardados en el dispositivo. Incluye marcadores en Maps Compose y la acción **Cómo llegar**. |
-| Mapa del almacén | Plano interno con estantes seleccionables, zoom y búsqueda por nombre o SKU. Usa las ubicaciones registradas y el stock del catálogo de Django. |
+| Mapa del almacén | Plano interactivo en Compose con la distribución de la referencia, estantes de Firestore, zoom, búsqueda por SKU o nombre y acceso desde el pedido. |
 | Asistencia | Estado del turno, solicitudes de entrada y salida, historial de jornadas y aprobación o rechazo por administración. |
 | Avisos | Bandeja operativa, lectura sincronizada, comprobaciones de Firestore en segundo plano y recordatorios opcionales de pausa. |
 | Perfil | Cuenta, consultas recientes, permisos de avisos y configuración de servicios. |

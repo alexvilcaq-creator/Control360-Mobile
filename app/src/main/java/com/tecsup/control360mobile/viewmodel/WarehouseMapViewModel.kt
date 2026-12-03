@@ -21,7 +21,7 @@ import kotlinx.coroutines.withContext
 
 internal class WarehouseMapViewModel(
     private val repository: Control360Repository,
-    initialLocation: Long?,
+    private val initialLocation: Long?,
     private val initialLocationLabel: String? = null,
 ) : ViewModel() {
     val opensAtShelf = initialLocation != null || initialLocationLabel != null
@@ -42,6 +42,7 @@ internal class WarehouseMapViewModel(
 
     private var locationsJob: Job? = null
     private var catalogJob: Job? = null
+    private var choseLocation = false
 
     init { refresh() }
 
@@ -60,8 +61,8 @@ internal class WarehouseMapViewModel(
                     Read(result.value.distinctBy(WarehouseLocation::id), result.cachedAt)
                 }
             }.toContent()
-            if (result is Content.Ready && _selectedId.value == null && initialLocationLabel != null) {
-                _selectedId.value = result.data.singleOrNull { it.matchesLabel(initialLocationLabel) }?.id
+            if (result is Content.Ready && opensAtShelf && !choseLocation) {
+                _selectedId.value = resolveOrderShelf(result.data, initialLocation, initialLocationLabel)?.id
             }
             _locations.value = result
         }
@@ -79,8 +80,16 @@ internal class WarehouseMapViewModel(
 
     fun search(value: String) { _query.value = value }
 
-    fun select(id: Long) { _selectedId.value = id }
+    fun select(id: Long) {
+        choseLocation = true
+        _selectedId.value = id
+    }
 }
+
+internal fun resolveOrderShelf(locations: List<WarehouseLocation>, id: Long?, label: String?): WarehouseLocation? =
+    locations.firstOrNull { it.id == id } ?: label?.let { name ->
+        locations.singleOrNull { it.matchesLabel(name) }
+    }
 
 internal class WarehouseCatalog(products: List<WarehouseProduct>) {
     private val searchIndex = products.distinctBy(WarehouseProduct::id)
