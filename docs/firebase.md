@@ -67,7 +67,47 @@ El vendedor puede seguir y entregar sus pedidos importados. Almacén puede acept
 
 ## Vendia IA con Firebase AI Logic
 
-Configura **Firebase AI Logic** con **Gemini Developer API** y comprueba que el modelo tenga cuota gratuita en tu proyecto Spark. Registra la app Android en **App Check** con Play Integrity, configura su huella de firma y habilita la aplicación de App Check para Firebase AI Logic. Después escribe `VENDIA_AI_MODEL=ID_DEL_MODELO` en el `local.properties` de Android y recompila. Sustituye el identificador por el de un modelo Gemini habilitado en tu proyecto. La app espera una verificación válida de App Check y envía cifras agregadas del rol autenticado junto con la pregunta. [Precios de Firebase AI Logic](https://firebase.google.com/docs/ai-logic/pricing) · [App Check para Firebase AI Logic](https://firebase.google.com/docs/ai-logic/app-check)
+En **Firebase Console → Firebase AI Logic**, abre `vendia-e9ab7` y pulsa **Comenzar**. Selecciona **Gemini Developer API** y completa la configuración. Comprueba que `app/google-services.json` corresponda al proyecto y al paquete `com.tecsup.control360mobile`. Firebase AI Logic gestiona el acceso a Gemini. El modelo se selecciona por nombre y Android utiliza su configuración de Firebase habitual. [Configuración de Firebase AI Logic](https://firebase.google.com/docs/ai-logic/get-started)
+
+El ejemplo oficial de Firebase para Android usa `gemini-3.5-flash-lite` con Gemini Developer API y salida estructurada. Comprueba en **Google AI Studio → Rate limits** que ese modelo esté habilitado con cuota gratuita para `vendia-e9ab7`. Google también publica `gemini-4-hydrogen` con cuota gratuita en Gemini Developer API. Para usarlo, comprueba además que Firebase AI Logic lo admita en tu proyecto con la API y el SDK de Android que usa Vendia. El catálogo y las cuotas pueden cambiar según proyecto, modelo y región. [Ejemplo Android con salida estructurada](https://github.com/firebase/quickstart-android/blob/master/firebase-ai/app/src/main/java/com/google/firebase/quickstart/ai/feature/text/CourseRecommendationsViewModel.kt) · [Modelos de Firebase AI Logic](https://firebase.google.com/docs/ai-logic/models) · [Precios de Gemini](https://ai.google.dev/gemini-api/docs/pricing) · [Guía de modelos de Google](https://github.com/google-gemini/cookbook)
+
+Si ves cuota para `gemini-3.5-flash-lite`, añade esta línea al `local.properties` de la raíz de Android y vuelve a ejecutar **Run**.
+
+```properties
+VENDIA_AI_MODEL=gemini-3.5-flash-lite
+```
+
+### App Check en el emulador Pixel 6
+
+1. En **Firebase Console → App Check → Apps**, selecciona la app Android de Vendia. Regístrala para **Play Integrity** con la huella SHA-256 del certificado de la versión que vas a distribuir. Si la publicas con firma de Google Play, usa la huella del certificado de firma de la app. [Proveedor de Play Integrity](https://firebase.google.com/docs/app-check/android/play-integrity-provider)
+2. Para probar en el AVD **Pixel 6**, añade `VENDIA_AI_APP_CHECK_DEBUG=true` al mismo `local.properties`. Ejecuta la variante **debug**, inicia sesión con una cuenta de Firebase y abre **Vendia IA**. El proveedor de depuración se instala solo en una compilación debug ejecutada en un emulador Android compatible y con esa opción activada.
+3. En **Android Studio → Logcat**, selecciona el Pixel 6 y filtra por `tag:DebugAppCheckProvider`. Copia el token que genera el emulador. También puedes buscarlo desde PowerShell usando la ruta del SDK que muestra Android Studio.
+
+   ```powershell
+   $AdbVendia = "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe"
+   & $AdbVendia devices
+   & $AdbVendia logcat -d -s 'DebugAppCheckProvider:D' '*:S'
+   ```
+
+4. En **App Check → Apps → menú de la app Android → Administrar tokens de depuración**, registra el token con un nombre como `Pixel 6 local`. Trátalo como credencial privada. Vuelve a abrir **Vendia IA** y pulsa **Comprobar de nuevo**. [Depuración de App Check en Android](https://firebase.google.com/docs/app-check/android/debug-provider)
+5. En **App Check → APIs**, revisa que lleguen solicitudes verificadas y habilita la aplicación obligatoria de App Check para **Firebase AI Logic**. La variante `release` incluye Play Integrity. Retira el token de depuración en Console cuando termine su uso. [App Check para Firebase AI Logic](https://firebase.google.com/docs/ai-logic/app-check)
+
+### Consultas y comprobación con datos reales
+
+Gemini interpreta la pregunta, propone consultas estructuradas y ordena la respuesta. Kotlin ejecuta las lecturas autorizadas, calcula las cifras y construye los enlaces a pedidos, productos y estantes. Los seguimientos reutilizan los últimos criterios válidos y consultan Firestore de nuevo. Las fechas se interpretan en **America/Lima**. Los períodos de pedidos, incidencias y cobros se basan en sus fechas de registro. Los estados y saldos muestran la situación actual.
+
+| Puesto | Consultas |
+| --- | --- |
+| Administración | Inventario, reposición y ubicación, pedidos, cobros, personal, asistencia, turnos e incidencias |
+| Ventas | Catálogo activo, precios, saldos autorizados, ubicaciones de productos y sus propios pedidos y cobros |
+| Almacén | Catálogo activo, existencias, ubicaciones, pedidos asignados y cantidades por preparar |
+
+1. Entra con Administración y pregunta «¿Qué productos debería reponer?». Comprueba el stock disponible, el reservado y el mínimo en Inventario. Pregunta después «¿Y dónde están ubicados?» y abre uno de los estantes desde la respuesta. Si el estante carece de ubicación registrada, Vendia lo indica.
+2. Pregunta «¿Cómo van los pedidos y los cobros de hoy?». Compara los estados en Pedidos y el importe vigente en Cobros. Pregunta por las incidencias de la semana y compara el resultado con sus registros.
+3. Entra con Ventas, consulta tus pedidos y prueba una solicitud de incidencias del personal. Entra con Almacén y pregunta por los productos de tus pedidos en preparación. Verifica que cada cuenta vea sus datos autorizados.
+4. Repite una pregunta después de un cambio autorizado en Firestore y comprueba que la nueva respuesta refleje el cambio. Haz una pregunta por un SKU inexistente y verifica el mensaje de ausencia de registros. En el emulador puedes desactivar Internet temporalmente para comprobar el mensaje de conexión y reintentar al restaurarla.
+
+Cada pregunta respondida con datos puede usar dos solicitudes a Gemini. Si falla la organización final, Vendia muestra los resultados que ya verificó y avisa del fallo. Si Gemini no puede interpretar la pregunta por red, cuota o configuración, Vendia muestra el error correspondiente. Firebase Emulator Suite permite comprobar Auth, Firestore y sus reglas. La respuesta real de Gemini y App Check se comprueban con el proyecto configurado y su cuota efectiva. [Límites de uso de Gemini](https://ai.google.dev/gemini-api/docs/rate-limits)
 
 ## Operaciones pendientes de un servicio privilegiado
 
