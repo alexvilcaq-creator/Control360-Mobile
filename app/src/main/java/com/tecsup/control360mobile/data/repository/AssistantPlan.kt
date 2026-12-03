@@ -1,0 +1,129 @@
+package com.tecsup.control360mobile.data.repository
+
+import com.google.gson.Gson
+import com.google.gson.JsonObject
+import com.google.gson.JsonParser
+import com.tecsup.control360mobile.domain.AssistantAnswer
+import com.tecsup.control360mobile.domain.OperationError
+import com.tecsup.control360mobile.domain.Role
+import java.time.LocalDate
+
+internal enum class AssistantTopic(val guidance: String) {
+    INVENTORY("stock actual disponible, reservado y mínimo; precios, reposición y ubicación de productos"),
+    ORDERS("pedidos por su fecha de registro y su estado actual; para ventas totales usa PAYMENTS"),
+    PREPARATION("cantidades de productos por preparar en pedidos aceptados o en preparación"),
+    LOCATIONS("estantes registrados por zona o pasillo; la ubicación de un producto se consulta en INVENTORY"),
+    PAYMENTS("cobros vigentes o anulados por fecha de registro, separados de los pedidos entregados"),
+    INCIDENTS("incidencias por fecha de registro y estado actual"),
+    ATTENDANCE("jornadas por fecha local, tardanzas y jornada abierta"),
+    STAFF("cuentas operativas activas y desactivadas, por rol"),
+    SHIFTS("horarios configurados para el personal activo");
+
+    fun allows(role: Role): Boolean = when (this) {
+        INVENTORY, ORDERS -> true
+        PREPARATION, LOCATIONS -> role != Role.SELLER
+        PAYMENTS -> role.canUsePayments
+        INCIDENTS, ATTENDANCE, STAFF, SHIFTS -> role == Role.ADMIN
+    }
+
+    val usesPeriod: Boolean get() = this in setOf(ORDERS, PREPARATION, PAYMENTS, INCIDENTS, ATTENDANCE)
+}
+
+internal enum class AssistantInventoryFilter { ALL, LOW, OUT, AVAILABLE }
+internal enum class AssistantDetail { SUMMARY, LIST, LOCATION }
+internal enum class AssistantClarification { PRODUCT, PERIOD, TOPIC, UNSUPPORTED, PERMISSION }
+
+internal data class AssistantQuery(
+    val topic: AssistantTopic,
+    val term: String? = null,
+    val inventory: AssistantInventoryFilter = AssistantInventoryFilter.ALL,
+    val detail: AssistantDetail = AssistantDetail.SUMMARY,
+    val state: String? = null,
+    val from: LocalDate? = null,
+    val to: LocalDate? = null,
+)
+
+internal data class AssistantContext(
+    val queries: List<AssistantQuery> = emptyList(),
+    val pendingQuestion: String? = null,
+)
+
+internal data class AssistantTurn(
+    val answer: AssistantAnswer,
+    val context: AssistantContext,
+)
+
+internal data class AssistantPlan(val queries: List<AssistantQuery>, val clarification: AssistantClarification?) {
+    companion object {
+        fun parse(reply: String, today: LocalDate): AssistantPlan = try {
+            val json = JsonParser.parseString(reply).asJsonObject
+            val clarification = json.string("clarification")?.let { enumValueOf<AssistantClarification>(it) }
+            val queries = json.getAsJsonArray("queries")?.map { field ->
+                val row = field.asJsonObject
+                val topic = enumValueOf<AssistantTopic>(row.string("topic") ?: error("topic"))
+                val from = row.string("from")?.let(LocalDate::parse)
+                val to = row.string("to")?.let(LocalDate::parse) ?: from
+                require(from == null || topic.usesPeriod && to != null && from <= to && to <= today)
+                require(to == null || from != null)
+                AssistantQuery(
+                    topic,
+                    term = row.string("term")?.take(100)?.takeIf { it.isNotBlank() },
+                    inventory = row.string("inventory")?.let { enumValueOf<AssistantInventoryFilter>(it) }
+                        ?: AssistantInventoryFilter.ALL,
+                    detail = row.string("detail")?.let { enumValueOf<AssistantDetail>(it) } ?: AssistantDetail.SUMMARY,
+                    state = row.string("state")?.also { require(it in topic.states()) },
+                    from = from,
+                    to = to,
+                )
+            }.orEmpty().distinct()
+            require(queries.size <= 4 && (queries.isNotEmpty()) != (clarification != null))
+            AssistantPlan(queries, clarification)
+        } catch (error: RuntimeException) {
+            throw OperationError("No pude precisar una consulta válida. Indica el producto, estado o período que quieres revisar.", 422, error)
+        }
+    }
+}
+
+private fun AssistantTopic.states(): Set<String> = when (this) {
+    AssistantTopic.ORDERS -> setOf("pending", "accepted", "preparing", "ready", "dispatching", "delivered", "canceling", "cancelled")
+    AssistantTopic.PAYMENTS -> setOf("paid", "voided")
+    AssistantTopic.INCIDENTS -> setOf("open", "review", "resolved")
+    AssistantTopic.ATTENDANCE -> setOf("late", "open", "closed")
+    else -> emptySet()
+}
+
+private fun JsonObject.string(name: String): String? =
+    get(name)?.takeUnless { it.isJsonNull }?.let { require(it.asJsonPrimitive.isString); it.asString }
+
+internal fun String.forGemini(): String = trim().take(600)
+    .replace(Regex("""\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b"""), "[correo omitido]")
+    .replace(Regex("""(?i)\b(?:bearer[ \t]+[^\s]+|(?:token|clave|contraseña|password)[ \t]*[:=][ \t]*[^\s]+)"""), "[credencial omitida]")
+    .replace(Regex("""\b(?:AIza[\w-]{30,}|AQ\.[\w-]{25,}|eyJ[\w-]{10,}\.[\w-]+\.[\w-]+)\b"""), "[credencial omitida]")
+
+internal fun assistantPlanPrompt(
+    question: String,
+    context: AssistantContext,
+    role: Role,
+    today: LocalDate,
+): String {
+    val gson = Gson()
+    val previous = context.queries.map { query ->
+        mapOf(
+            "topic" to query.topic.name, "term" to query.term, "inventory" to query.inventory.name,
+            "detail" to query.detail.name, "state" to query.state,
+            "from" to query.from?.toString(), "to" to query.to?.toString(),
+        ).filterValues { it != null }
+    }
+    return buildString {
+        appendLine("Hoy es $today en America/Lima. La semana comienza el lunes.")
+        appendLine("Operaciones habilitadas para ${role.label}:")
+        AssistantTopic.entries.filter { it.allows(role) }.forEach { topic ->
+            appendLine("- ${topic.name}: ${topic.guidance}. Estados: ${topic.states().joinToString().ifEmpty { "ninguno" }}.")
+        }
+        if (role == Role.SELLER) appendLine("ORDERS y PAYMENTS solo incluyen los registros del vendedor autenticado.")
+        if (role == Role.WAREHOUSE) appendLine("ORDERS y PREPARATION solo incluyen sus pedidos asignados.")
+        appendLine("Últimos criterios válidos: ${gson.toJson(previous)}")
+        context.pendingQuestion?.let { appendLine("Pregunta pendiente de aclarar: ${gson.toJson(it)}") }
+        appendLine("Pregunta nueva: ${gson.toJson(question)}")
+    }
+}

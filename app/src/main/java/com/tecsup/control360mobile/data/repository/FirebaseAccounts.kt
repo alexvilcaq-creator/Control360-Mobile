@@ -3,8 +3,6 @@ package com.tecsup.control360mobile.data.repository
 import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseException
 import com.google.firebase.FirebaseNetworkException
-import com.google.firebase.appcheck.FirebaseAppCheck
-import com.google.firebase.appcheck.playintegrity.PlayIntegrityAppCheckProviderFactory
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
 import com.google.firebase.auth.FirebaseAuthInvalidUserException
@@ -45,7 +43,7 @@ internal fun firebaseAccountId(uid: String): Long = ByteBuffer.wrap(
 internal class FirebaseAccounts(app: FirebaseApp) {
     init {
         if (BuildConfig.VENDIA_AI_MODEL.isNotEmpty()) {
-            FirebaseAppCheck.getInstance(app).installAppCheckProviderFactory(PlayIntegrityAppCheckProviderFactory.getInstance())
+            installVendiaAppCheck(app)
         }
     }
 

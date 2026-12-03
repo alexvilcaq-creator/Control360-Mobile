@@ -127,6 +127,7 @@ data class Product(
     val updated: String,
     val photoUrl: String? = null,
     val locationId: Long? = null,
+    val heldStock: Int? = null,
 ) {
     val lowStock: Boolean get() = stock <= minimum
 }
@@ -229,7 +230,15 @@ enum class AiScope(val code: String, val label: String) {
 }
 
 data class AssistantAvailability(val ready: Boolean, val message: String? = null)
-data class AssistantAnswer(val text: String, val model: String)
+data class AssistantAnswer(val text: String, val model: String, val sections: List<AssistantSection> = emptyList())
+data class AssistantSection(val title: String, val lines: List<String>, val links: List<AssistantLink> = emptyList())
+
+sealed interface AssistantLink {
+    val label: String
+    data class Shelf(val id: Long, val location: String, override val label: String) : AssistantLink
+    data class Order(val id: Long, override val label: String) : AssistantLink
+    data class Product(val id: Long, override val label: String) : AssistantLink
+}
 
 open class OperationError(message: String, val status: Int? = null, cause: Throwable? = null) :
     Exception(message, cause)

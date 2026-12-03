@@ -19,9 +19,9 @@ internal data class FirebaseShiftSchedule(
 internal class FirebaseAttendance(private val store: FirebaseStore) {
     private fun shift(uid: String) = store.collection("turnos").document(uid)
 
-    suspend fun schedule(uid: String): FirebaseShiftSchedule? = store.access {
-        val current = shift(uid).get(com.google.firebase.firestore.Source.SERVER).await()
-        if (current.exists()) current.schedule() else null
+    suspend fun schedule(uid: String): FirebaseShiftSchedule? {
+        val current = store.row(shift(uid))
+        return if (current.exists()) current.schedule() else null
     }
 
     suspend fun saveSchedule(uid: String, input: FirebaseShiftSchedule) {

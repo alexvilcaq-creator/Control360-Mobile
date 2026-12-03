@@ -29,8 +29,19 @@ internal class FirebaseOperations(
     private val incidents = FirebaseIncidents(store)
     private val finance = FirebaseFinance(store)
     private val notices = FirebaseNotices(store, catalog, orders, attendance, incidents)
-    private val assistant = FirebaseAssistant(store)
     private val role = session.account.role
+    val assistantQueries = AssistantQueries(
+        role = role,
+        products = catalog::list,
+        orders = { orders.list(assigned = role == Role.WAREHOUSE) },
+        locations = catalog::locations,
+        payments = finance::list,
+        incidents = { incidents.list() },
+        attendance = attendance::records,
+        staff = { staff().accounts },
+        schedules = ::assistantSchedules,
+    )
+    private val assistant = FirebaseAssistant(store, assistantQueries)
 
     override suspend fun dashboard(): Read<Dashboard> = coroutineScope {
         val inventory = async { catalog.list() }
@@ -108,7 +119,7 @@ internal class FirebaseOperations(
 
     override suspend fun staff(): StaffDirectory {
         store.requireAdmin()
-        val accounts = store.rows(store.collection("personal").whereIn("role", listOf(Role.SELLER.code, Role.WAREHOUSE.code)))
+        val accounts = staffRows()
             .map {
                 StaffAccount(firebaseAccountId(it.id), it.text("email"), it.text("name"), Role.fromCode(it.text("role")),
                     it.flag("active"), it.text("name"), "", it.text("email"))
@@ -191,22 +202,20 @@ internal class FirebaseOperations(
     override suspend fun markRead(id: Long?) = notices.markRead(id)
     override suspend fun recent(): List<Recent> = sessions.privateData(session) { cache.recent(session.scope) }
     override suspend fun assistantAvailability(path: String) = assistant.availability()
-    override suspend fun ask(question: String, scope: AiScope, path: String): AssistantAnswer {
-        val context = buildList {
-            if (scope != AiScope.ORDERS) {
-                val products = catalog.list().filter(Product::active)
-                add("Productos activos: ${products.size}")
-                add("Productos con stock bajo: ${products.count(Product::lowStock)}")
-                add("Productos agotados: ${products.count { it.stock == 0 }}")
-            }
-            if (scope != AiScope.INVENTORY) {
-                val statuses = orders.list().groupingBy(Order::status).eachCount()
-                OrderStatus.entries.filter { it != OrderStatus.UNKNOWN }.forEach { status ->
-                    add("${status.label}: ${statuses[status] ?: 0}")
-                }
-            }
-        }
-        return assistant.ask(question, scope, context)
+    override suspend fun ask(question: String, scope: AiScope, path: String): AssistantAnswer =
+        askConversation(question, AssistantContext()).answer
+
+    suspend fun askConversation(question: String, context: AssistantContext): AssistantTurn = assistant.ask(question, context)
+
+    private suspend fun staffRows() = store.rows(store.collection("personal")
+        .whereIn("role", listOf(Role.SELLER.code, Role.WAREHOUSE.code)))
+
+    private suspend fun assistantSchedules(): AssistantSchedules = coroutineScope {
+        store.requireAdmin()
+        val active = staffRows().filter { it.flag("active") }
+        val visible = active.take(24)
+        val schedules = visible.map { account -> async { attendance.schedule(account.id) } }.mapNotNull { it.await() }
+        AssistantSchedules(visible.size, active.size, schedules)
     }
 
     private suspend fun visit(kind: RecentKind, id: Long, title: String) {

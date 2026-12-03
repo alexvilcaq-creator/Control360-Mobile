@@ -18,6 +18,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tecsup.control360mobile.R
 import com.tecsup.control360mobile.domain.AiScope
+import com.tecsup.control360mobile.domain.AssistantLink
+import com.tecsup.control360mobile.domain.Role
 import com.tecsup.control360mobile.ui.components.*
 import com.tecsup.control360mobile.ui.theme.*
 import com.tecsup.control360mobile.viewmodel.AssistantViewModel
@@ -30,6 +32,8 @@ internal fun AssistantScreen(
     configure: () -> Unit,
     modifier: Modifier = Modifier,
     firebase: Boolean = false,
+    role: Role = Role.SELLER,
+    openResult: (AssistantLink) -> Unit = {},
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val list = rememberLazyListState()
@@ -40,6 +44,11 @@ internal fun AssistantScreen(
         AiScope.ORDERS -> "¿Qué pedidos deberían prepararse primero?"
         AiScope.WAREHOUSE -> "Resume la situación del almacén."
     }
+    val suggestions = if (firebase) when (role) {
+        Role.ADMIN -> listOf("¿Qué productos necesitan reposición?", "¿Cómo van los pedidos y los cobros de hoy?", "¿Cuántas incidencias hubo esta semana?")
+        Role.SELLER -> listOf("¿Qué productos están disponibles?", "¿Cómo van mis pedidos de hoy?", "¿Cuánto he cobrado esta semana?")
+        Role.WAREHOUSE -> listOf("¿Qué pedidos tengo en preparación?", "¿Qué productos debo preparar?", "¿Qué estantes están registrados?")
+    } else listOf(example)
 
     LaunchedEffect(path, demo) { if (!demo) viewModel.check(path) }
     LaunchedEffect(state.messages.size, state.waiting, state.error) {
@@ -83,9 +92,15 @@ internal fun AssistantScreen(
                     InfoLine(message, R.drawable.ic_warning, Amber)
                     TextButton({ viewModel.check(path) }) { Text("Volver a comprobar") }
                 }
-                FilterRow {
-                    AiScope.entries.forEach { scope ->
-                        SelectFilter(scope.label, scope == state.scope) { viewModel.scope(scope) }
+                if (!firebase) {
+                    FilterRow {
+                        AiScope.entries.forEach { scope ->
+                            SelectFilter(scope.label, scope == state.scope) { viewModel.scope(scope) }
+                        }
+                    }
+                } else if (state.messages.isNotEmpty() && !keyboardVisible) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        TextButton({ viewModel.clear(); question = "" }, enabled = !state.waiting) { Text("Nueva conversación") }
                     }
                 }
                 LazyColumn(
@@ -97,8 +112,10 @@ internal fun AssistantScreen(
                             Panel(color = PanelHigh) {
                                 Text("¿Qué quieres revisar?", style = MaterialTheme.typography.titleLarge)
                                 Text("Consulta los datos de tu cuenta con Gemini.", color = Mist)
-                                TextButton({ question = example }, contentPadding = PaddingValues(horizontal = 2.dp)) {
-                                    Text(example)
+                                suggestions.forEach { suggestion ->
+                                    TextButton({ question = suggestion }, contentPadding = PaddingValues(horizontal = 2.dp)) {
+                                        Text(suggestion)
+                                    }
                                 }
                             }
                         }
@@ -118,6 +135,16 @@ internal fun AssistantScreen(
                                     Spacer(Modifier.height(6.dp))
                                 }
                                 Text(message.text, style = MaterialTheme.typography.bodyMedium)
+                                message.sections.forEach { section ->
+                                    HorizontalDivider(Modifier.padding(vertical = 10.dp), color = PanelHigh)
+                                    Text(section.title, style = MaterialTheme.typography.titleSmall, color = Sky)
+                                    section.lines.forEach { line ->
+                                        Text(line, Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodyMedium)
+                                    }
+                                    section.links.forEach { link ->
+                                        TextButton({ openResult(link) }, contentPadding = PaddingValues(horizontal = 0.dp)) { Text(link.label) }
+                                    }
+                                }
                             }
                         }
                     }
@@ -136,19 +163,20 @@ internal fun AssistantScreen(
                             if (state.missing) StatePanel(
                                 "Configuración pendiente", error, R.drawable.ic_warning, Amber, "Ver configuración", configure,
                             ) else InfoLine(error, R.drawable.ic_warning, Amber)
+                            if (state.canRetry) TextButton({ viewModel.retry(path) }) { Text("Reintentar pregunta") }
                         }
                     }
                 }
                 OutlinedTextField(
                     question, { question = it.take(600) }, Modifier.fillMaxWidth(),
                     label = { Text("Pregunta sobre tus operaciones") }, maxLines = 3,
-                    enabled = !state.waiting && !state.checking,
+                    enabled = !state.waiting && state.availability?.ready == true,
                     trailingIcon = {
                         IconButton(
                             {
                                 viewModel.send(question, path)
                                 question = ""
-                            }, enabled = question.isNotBlank() && !state.waiting && !state.checking,
+                            }, enabled = question.isNotBlank() && !state.waiting && state.availability?.ready == true,
                         ) { Glyph(R.drawable.ic_send, "Enviar pregunta", tint = Emerald) }
                     },
                 )

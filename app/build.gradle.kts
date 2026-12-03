@@ -22,6 +22,9 @@ val mapsKey = providers.gradleProperty("CONTROL360_MAPS_API_KEY")
 val aiModel = providers.gradleProperty("VENDIA_AI_MODEL")
     .orElse(localProperties.map { it.getProperty("VENDIA_AI_MODEL").orEmpty() })
     .get().trim().takeIf { it.matches(Regex("gemini-[a-z0-9.-]+")) }.orEmpty()
+val aiAppCheckDebug = providers.gradleProperty("VENDIA_AI_APP_CHECK_DEBUG")
+    .orElse(localProperties.map { it.getProperty("VENDIA_AI_APP_CHECK_DEBUG").orEmpty() })
+    .get().trim().equals("true", ignoreCase = true)
 
 android {
     namespace = "com.tecsup.control360mobile"
@@ -43,6 +46,9 @@ android {
     }
 
     buildTypes {
+        debug {
+            buildConfigField("boolean", "VENDIA_AI_APP_CHECK_DEBUG", aiAppCheckDebug.toString())
+        }
         release {
             optimization {
                 enable = false
@@ -104,4 +110,5 @@ dependencies {
     androidTestImplementation(libs.androidx.junit)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
     debugImplementation(libs.androidx.compose.ui.tooling)
+    debugImplementation(libs.firebase.appcheck.debug)
 }

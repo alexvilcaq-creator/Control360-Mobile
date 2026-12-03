@@ -35,6 +35,7 @@ import com.tecsup.control360mobile.data.local.Settings
 import com.tecsup.control360mobile.data.local.WorkSiteGeocoder
 import com.tecsup.control360mobile.data.repository.Access
 import com.tecsup.control360mobile.data.repository.FirebaseOperations
+import com.tecsup.control360mobile.domain.AssistantLink
 import com.tecsup.control360mobile.domain.Control360Repository
 import com.tecsup.control360mobile.domain.OrderStatus
 import com.tecsup.control360mobile.domain.RecentKind
@@ -430,7 +431,14 @@ private fun OperationsNavigation(
             composable(Route.ASSISTANT) {
                 val state: AssistantViewModel = viewModel { AssistantViewModel(repository) }
                 AssistantScreen(state, settings.assistantPath, session.isDemo, { nav.navigate(Route.SETTINGS) },
-                    firebase = firebase != null)
+                    firebase = firebase != null, role = role, openResult = { link ->
+                        val route = when (link) {
+                            is AssistantLink.Shelf -> Route.warehouseMap(link.id, link.location)
+                            is AssistantLink.Order -> Route.order(link.id)
+                            is AssistantLink.Product -> Route.product(link.id)
+                        }
+                        nav.navigate(route) { launchSingleTop = true }
+                    })
             }
             composable(Route.INBOX) {
                 val state: NoticesViewModel = viewModel { NoticesViewModel(repository) }

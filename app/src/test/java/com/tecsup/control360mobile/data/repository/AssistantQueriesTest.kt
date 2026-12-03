@@ -1,0 +1,136 @@
+package com.tecsup.control360mobile.data.repository
+
+import com.tecsup.control360mobile.domain.*
+import java.time.LocalDate
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.*
+import org.junit.Test
+
+class AssistantQueriesTest {
+    private val today = LocalDate.parse("2026-12-03")
+
+    @Test fun interpretsMultipleReadOperationsAndPreservesTypedFollowUpCriteria() {
+        val previous = AssistantPlan.parse(
+            """{"queries":[{"topic":"INVENTORY","inventory":"LOW","detail":"LIST"},
+            {"topic":"ORDERS","state":"pending","from":"2026-12-03"}]}""", today,
+        ).queries
+        val prompt = assistantPlanPrompt("¿Y dónde están ubicados?", AssistantContext(previous), Role.ADMIN, today)
+        assertTrue(prompt.contains("\"inventory\":\"LOW\""))
+        assertTrue(prompt.contains("\"state\":\"pending\""))
+        assertTrue(prompt.contains("\"to\":\"2026-12-03\""))
+        assertTrue(prompt.contains("America/Lima"))
+        assertEquals(2, previous.size)
+        assertEquals(AssistantClarification.PRODUCT, AssistantPlan.parse("""{"queries":[],"clarification":"PRODUCT"}""", today).clarification)
+    }
+
+    @Test fun rejectsUnknownFunctionsInvalidDatesAndInventedStatus() {
+        val invalid = listOf(
+            """{"queries":[{"topic":"DELETE_PRODUCTS"}]}""",
+            """{"queries":[{"topic":"INVENTORY","from":"2026-11-01"}]}""",
+            """{"queries":[{"topic":"ORDERS","from":"2026-12-04"}]}""",
+            """{"queries":[{"topic":"ORDERS","state":"shipped"}]}""",
+        )
+        invalid.forEach { input ->
+            assertEquals(422, assertThrows(OperationError::class.java) { AssistantPlan.parse(input, today) }.status)
+        }
+    }
+
+    @Test fun usesFreshBalancesAfterAChangeAndLocatesTheLowStockCohort() = runBlocking {
+        var catalog = listOf(product(1, "Coca-Cola", 3, 3, 8, 42), product(2, "Té", 9, 4, 0, null))
+        val assistant = queryReader(Role.WAREHOUSE, products = { catalog })
+        val low = AssistantQuery(AssistantTopic.INVENTORY, inventory = AssistantInventoryFilter.LOW, detail = AssistantDetail.LIST)
+        val before = assistant.read(listOf(low)).single()
+        assertTrue(before.lines.any { "Coca-Cola" in it && "3 disponibles" in it && "8 reservadas" in it && "mínimo 3" in it })
+        val places = assistant.read(listOf(low.copy(detail = AssistantDetail.LOCATION))).single()
+        assertEquals(42L, (places.links.single() as AssistantLink.Shelf).id)
+
+        catalog = catalog.map { if (it.id == 1L) it.copy(stock = 11, heldStock = 1) else it }
+        assertTrue(assistant.read(listOf(low)).single().lines.last().startsWith("No hay registros"))
+        val lookup = AssistantQuery(AssistantTopic.INVENTORY, term = "coca cola", detail = AssistantDetail.LOCATION)
+        assertEquals(42L, (assistant.read(listOf(lookup)).single().links.single() as AssistantLink.Shelf).id)
+        assertTrue(assistant.read(listOf(lookup.copy(term = "té"))).single().lines.any { "Ubicación sin registrar" in it })
+    }
+
+    @Test fun countsOrdersIncidentsAndPaymentsUsingLimaDatesAndBusinessStatuses() = runBlocking {
+        val assistant = queryReader(Role.ADMIN,
+            orders = { listOf(
+                order(1, OrderStatus.PENDING, "2026-12-03T05:00:00Z"),
+                order(2, OrderStatus.PENDING, "2026-12-03T04:59:59Z"),
+                order(3, OrderStatus.CANCELLED, "2026-12-03T09:00:00Z"),
+                order(4, OrderStatus.DELIVERED, "2026-12-03T12:00:00Z"),
+            ) },
+            payments = { listOf(
+                payment("paid", "22.50"), payment("paid", "10.10"), payment("voided", "100.00"),
+            ) },
+            incidents = { listOf(
+                InventoryIncident(1, "Coca-Cola", "Privado", "lost", "Privado", IncidentStatus.OPEN, "2026-12-03T12:00:00Z"),
+                InventoryIncident(2, null, "Privado", "other", "Privado", IncidentStatus.REVIEW, "2026-12-01T12:00:00Z"),
+            ) },
+        )
+        val result = assistant.read(listOf(
+            AssistantQuery(AssistantTopic.ORDERS, from = today, to = today),
+            AssistantQuery(AssistantTopic.PAYMENTS, from = today, to = today),
+            AssistantQuery(AssistantTopic.INCIDENTS, from = today.minusDays(3), to = today),
+        ))
+        assertTrue(result[0].lines.containsAll(listOf("3 pedidos coinciden.", "Pendiente: 1", "Cancelado: 1", "Entregado: 1")))
+        assertTrue(result[1].lines.contains("Total cobrado vigente: S/ 32.60"))
+        assertTrue(result[2].lines.containsAll(listOf("2 incidencias coinciden.", "Abierta: 1", "En revisión: 1")))
+        assertFalse(result[2].lines.any { "Privado" in it })
+    }
+
+    @Test fun validatesAllRolePermissionsBeforeReadingAndDoesNotExposeStaffInThePrompt() = runBlocking {
+        var read = false
+        val seller = queryReader(Role.SELLER, products = { read = true; emptyList() }, incidents = { error("Incidencias no autorizadas") })
+        val denied = runCatching {
+            seller.read(listOf(AssistantQuery(AssistantTopic.INVENTORY), AssistantQuery(AssistantTopic.INCIDENTS)))
+        }.exceptionOrNull() as OperationError
+        assertEquals(403, denied.status)
+        assertFalse(read)
+        val worker = queryReader(Role.WAREHOUSE, payments = { error("Cobros no autorizados") })
+        assertEquals(403, (runCatching { worker.read(listOf(AssistantQuery(AssistantTopic.PAYMENTS))) }.exceptionOrNull() as OperationError).status)
+        assertFalse(assistantPlanPrompt("Hola", AssistantContext(), Role.SELLER, today).contains("SHIFTS"))
+    }
+
+    @Test fun combinesAssignedPreparationWithLocationsAndKeepsPersonalFieldsOutOfFacts() = runBlocking {
+        val order = order(1, OrderStatus.PREPARING, "2026-12-03T10:00:00Z").copy(
+            items = listOf(OrderItem(1, "BEB-001", "Coca-Cola", 4, null)),
+        )
+        val assistant = queryReader(Role.WAREHOUSE, orders = { listOf(order) }, products = { listOf(product(1, "Coca-Cola", 2, 3, 4, 42)) })
+        val results = assistant.read(listOf(
+            AssistantQuery(AssistantTopic.PREPARATION),
+            AssistantQuery(AssistantTopic.INVENTORY, term = "BEB-001", detail = AssistantDetail.LOCATION),
+        ))
+        assertTrue(results[0].lines.any { "4 unidades solicitadas" in it })
+        assertEquals(AssistantLink.Order(1, "Abrir PED-0001"), results[0].links.single())
+        assertEquals(42L, (results[1].links.single() as AssistantLink.Shelf).id)
+        assertFalse(results.flattenFacts().any { "Cliente privado" in it || "Empleado privado" in it })
+    }
+
+    @Test fun removesCommonCredentialFormatsAndEmailFromQuestions() {
+        val question = "Revisa BEB-001 por mi correo tienda@example.com y token=privado"
+        assertEquals("Revisa BEB-001 por mi correo [correo omitido] y [credencial omitida]", question.forGemini())
+    }
+
+    private fun List<AssistantSection>.flattenFacts() = flatMap(AssistantSection::lines)
+
+    private fun queryReader(
+        role: Role,
+        products: suspend () -> List<Product> = { emptyList() },
+        orders: suspend () -> List<Order> = { emptyList() },
+        payments: suspend () -> List<Payment> = { emptyList() },
+        incidents: suspend () -> List<InventoryIncident> = { emptyList() },
+    ) = AssistantQueries(role, products, orders, { emptyList() }, payments, incidents, { emptyList() },
+        { emptyList() }, { AssistantSchedules(0, 0, emptyList()) })
+
+    private fun product(id: Long, name: String, stock: Int, minimum: Int, held: Int, locationId: Long?) = Product(
+        id, "BEB-00$id", null, name, "", "Bebidas", 1, locationId?.let { "Zona B · Pasillo 02 · Estante E1" },
+        stock, minimum, "6.50", true, "", locationId = locationId, heldStock = held,
+    )
+
+    private fun order(id: Long, status: OrderStatus, created: String) =
+        Order(id, "Cliente privado", "Empleado privado", "Empleado privado", status, "30.00", created, created)
+
+    private fun payment(status: String, amount: String) =
+        Payment(1, "COB-1", 1, "Cliente privado", "Empleado privado", "cash", amount, null, null, "privado",
+            "2026-12-03T12:00:00Z", status)
+}

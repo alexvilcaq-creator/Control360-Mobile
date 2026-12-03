@@ -153,6 +153,7 @@ internal class FirebaseCatalog(private val store: FirebaseStore) {
             categories[categoryId]?.name.orEmpty(), categoryId, locations[locationId]?.label,
             number("stock").toInt(), number("minimum").toInt(), number("priceCents").asPrice(),
             flag("active"), time("updatedAt"), getString("photoUrl"), locationId,
+            getLong("heldStock")?.toInt() ?: 0,
         )
     }
 }
