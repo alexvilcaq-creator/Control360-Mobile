@@ -30,6 +30,28 @@ internal val WarehouseLocation.addressKey: String
         it.lowercase(Locale.ROOT).replace("%", "%25").replace("~", "%7e").replace("/", "%2f")
     }
 
+internal val referenceWarehouseZones = listOf("A", "B", "C", "D")
+internal val referenceWarehouseAisles = 1..2
+
+internal fun WarehouseLocation.referenceAisle(): String? {
+    val address = normalizedAddress()
+    val number = address.aisle.toIntOrNull() ?: return null
+    return "${address.zone}$number".takeIf { address.zone in referenceWarehouseZones && number in referenceWarehouseAisles }
+}
+
+internal fun WarehouseLocation.referenceShelfName(): String? =
+    referenceAisle()?.takeIf { it == normalizedAddress().shelf }
+
+internal fun missingReferenceShelves(locations: List<WarehouseLocation>): List<WarehouseLocation> {
+    val existing = locations.mapNotNull(WarehouseLocation::referenceShelfName).toSet()
+    return referenceWarehouseZones.flatMap { zone ->
+        referenceWarehouseAisles.mapNotNull { aisle ->
+            val name = "$zone$aisle"
+            if (name in existing) null else WarehouseLocation(0, zone, "0$aisle", name)
+        }
+    }
+}
+
 data class WarehouseProduct(
     val id: Long,
     val name: String,

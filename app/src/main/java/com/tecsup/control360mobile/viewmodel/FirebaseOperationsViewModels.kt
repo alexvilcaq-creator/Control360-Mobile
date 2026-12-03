@@ -13,7 +13,7 @@ import com.tecsup.control360mobile.domain.CustomerInput
 import com.tecsup.control360mobile.domain.Read
 
 internal class FirebaseCatalogViewModel(private val catalog: FirebaseCatalog) :
-    DetailViewModel<FirebaseCatalogSettings>({ Read(catalog.settings()) }) {
+    DetailViewModel<FirebaseCatalogSettings>({ Read(catalog.settings(registerReferenceShelves = true)) }) {
     fun addCategory(name: String) = change("Categoría registrada.") { current ->
         current.copy(categories = (current.categories + catalog.addCategory(name)).sortedBy { it.name.lowercase() })
     }

@@ -167,7 +167,7 @@ internal class FirebaseOperations(
         }.asPage(page))
 
     override suspend fun categories(): Read<List<Category>> = Read(catalog.categories())
-    override suspend fun warehouseLocations(): Read<List<WarehouseLocation>> = Read(catalog.locations())
+    override suspend fun warehouseLocations(): Read<List<WarehouseLocation>> = Read(catalog.locationsWithReferenceShelves())
     override suspend fun warehouseProducts(): List<WarehouseProduct> = catalog.list().filter(Product::active).map {
         WarehouseProduct(it.id, it.name, it.sku, it.stock, it.locationId, it.location)
     }

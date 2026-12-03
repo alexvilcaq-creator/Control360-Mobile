@@ -14,6 +14,25 @@ import org.junit.Test
 
 class WarehouseMapTest {
     @Test
+    fun referenceShelvesReuseRegisteredAddressesAndShowProductsSharingA1() {
+        val a1 = WarehouseLocation(401, "Zona A", "Pasillo A01", "Estante a1")
+        val extra = WarehouseLocation(402, "A", "01", "E3")
+        val registered = listOf(a1, extra)
+        val remaining = missingReferenceShelves(registered)
+        assertEquals(listOf("A2", "B1", "B2", "C1", "C2", "D1", "D2"), remaining.map(WarehouseLocation::shelf))
+        assertTrue(missingReferenceShelves(registered + remaining).isEmpty())
+
+        val plan = WarehousePlanLayout(registered + remaining.mapIndexed { index, shelf -> shelf.copy(id = 500L + index) })
+        val first = WarehouseProduct(1, "Arroz", "ABA-001", 4, a1.id, a1.label)
+        val second = WarehouseProduct(2, "Avena", "ABA-002", 3, a1.id, a1.label)
+        val last = WarehouseProduct(3, "Aceite", "ABA-003", 2, extra.id, extra.label)
+        val rack = checkNotNull(plan.rackFor(a1.id))
+        val existing = rack.locations.single { it.referenceShelfName() == "A1" }
+        assertEquals(401L, existing.id)
+        assertEquals(listOf(first, second), WarehouseCatalog(listOf(first, second, last)).at(existing.id))
+    }
+
+    @Test
     fun currentProductLocationDrivesBothPickingAndTheMap() {
         val original = WarehouseLocation(40, "A", "01", "A1")
         val current = WarehouseLocation(41, "B", "02", "B1")

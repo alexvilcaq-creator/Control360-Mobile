@@ -5,7 +5,8 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.center
 import com.tecsup.control360mobile.domain.WarehouseLocation
-import java.util.Locale
+import com.tecsup.control360mobile.domain.referenceAisle
+import com.tecsup.control360mobile.domain.referenceWarehouseAisles
 
 internal data class PlanRack(
     val aisle: String,
@@ -47,7 +48,7 @@ internal class WarehousePlanLayout(locations: List<WarehouseLocation>) {
 
     private fun zone(name: String, bounds: Rect, upper: Float, lower: Float): PlanZone {
         val racks = listOf(upper, lower).flatMapIndexed { row, top ->
-            (1..2).map { number ->
+            referenceWarehouseAisles.map { number ->
                 val left = bounds.left + if (number == 1) 12.5f else 90f
                 val aisle = "$name$number"
                 PlanRack(aisle, row == 1, Rect(left, top, left + 65f, top + 27f), byAisle[aisle].orEmpty())
@@ -55,14 +56,6 @@ internal class WarehousePlanLayout(locations: List<WarehouseLocation>) {
         }
         return PlanZone(name, bounds, racks)
     }
-}
-
-private fun WarehouseLocation.referenceAisle(): String? {
-    val block = zone.trim().uppercase(Locale.ROOT).removePrefix("ZONA ").trim()
-    if (block !in setOf("A", "B", "C", "D")) return null
-    val code = aisle.trim().uppercase(Locale.ROOT).removePrefix("PASILLO ").trim()
-    val number = code.removePrefix(block).trim().toIntOrNull()?.takeIf { it in 1..2 } ?: return null
-    return "$block$number"
 }
 
 internal data class WarehouseCamera(val zoom: Float = 1f, val origin: Offset = Offset.Zero) {

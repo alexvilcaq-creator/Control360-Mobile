@@ -49,13 +49,15 @@ private fun ProductForm(data: ProductEditorData, busy: Boolean, allowSave: Boole
     var description by rememberSaveable { mutableStateOf(product?.description.orEmpty()) }
     var category by rememberSaveable { mutableStateOf(product?.categoryId) }
     var location by rememberSaveable { mutableStateOf(product?.locationId) }
-    var zone by rememberSaveable { mutableStateOf(data.locations.firstOrNull { it.id == location }?.zone) }
+    var zone by rememberSaveable { mutableStateOf(data.locations.firstOrNull { it.id == location }?.normalizedAddress()?.zone) }
     var price by rememberSaveable { mutableStateOf(product?.price.orEmpty()) }
     var minimum by rememberSaveable { mutableStateOf(product?.minimum?.toString() ?: "0") }
     var active by rememberSaveable { mutableStateOf(product?.active ?: true) }
     val cost = price.trim().replace(',', '.').takeIf { it.matches(Regex("[0-9]{1,10}(\\.[0-9]{1,2})?")) }
     val threshold = minimum.trim().toIntOrNull()?.takeIf { it >= 0 }
     val selectedCategory = category
+    val shelvesByZone = data.locations.groupBy { it.normalizedAddress().zone }
+    val zones = shelvesByZone.keys.sortedWith(compareBy<String> { it !in referenceWarehouseZones }.thenBy { it })
 
     Panel {
         AdminField("SKU", sku, 50) { sku = it }
@@ -63,13 +65,16 @@ private fun ProductForm(data: ProductEditorData, busy: Boolean, allowSave: Boole
         AdminField("Código de barras", barcode, 64) { barcode = it }
         OutlinedTextField(description, { description = it }, Modifier.fillMaxWidth(), label = { Text("Descripción") })
         ChoiceMenu("Categoría", data.categories, selectedCategory, { it.id }, { it.name }) { category = it?.id }
-        ChoiceMenu("Seleccionar zona", data.locations.map(WarehouseLocation::zone).distinct(), zone, { it }, { "Zona $it" }) {
+        ChoiceMenu("Seleccionar zona", zones, zone, { it }, { "Zona $it" }) {
             if (zone != it) location = null
             zone = it
         }
         if (zone != null || location != null) {
-            ChoiceMenu("Seleccionar estante", data.locations.filter { it.zone == zone }, location, { it.id },
-                { "Pasillo ${it.aisle} · Estante ${it.shelf}" }, clearable = true) {
+            val shelves = shelvesByZone[zone].orEmpty().sortedWith(
+                compareBy<WarehouseLocation> { it.referenceShelfName() == null }.thenBy { it.referenceShelfName() ?: it.label },
+            )
+            ChoiceMenu("Seleccionar estante", shelves, location, { it.id },
+                { it.referenceShelfName() ?: "Pasillo ${it.aisle} · Estante ${it.shelf}" }, clearable = true) {
                 location = it?.id
                 if (it == null) zone = null
             }
