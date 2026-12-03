@@ -3,6 +3,7 @@ package com.tecsup.control360mobile.data.repository
 import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseException
 import com.google.firebase.FirebaseNetworkException
+import com.google.firebase.FirebaseTooManyRequestsException
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
 import com.google.firebase.auth.FirebaseAuthInvalidUserException
@@ -58,6 +59,27 @@ internal class FirebaseAccounts(app: FirebaseApp) {
     private val profiles get() = database.collection("personal")
 
     val uid: String? get() = auth.currentUser?.uid
+
+    suspend fun sendPasswordReset(email: String) {
+        val address = email.trim()
+        if (!android.util.Patterns.EMAIL_ADDRESS.matcher(address).matches()) {
+            throw OperationError("Escribe un correo electrónico válido.", 422)
+        }
+        try {
+            withTimeoutOrNull(15_000L) {
+                auth.sendPasswordResetEmail(address).await()
+                true
+            } ?: throw OperationError("Firebase tardó en responder. Vuelve a intentarlo.", 408)
+        } catch (_: FirebaseAuthInvalidUserException) {
+            return
+        } catch (_: FirebaseNetworkException) {
+            throw OperationError("Comprueba tu conexión e inténtalo de nuevo.", 503)
+        } catch (_: FirebaseTooManyRequestsException) {
+            throw OperationError("Hubo muchos intentos. Vuelve a intentarlo más tarde.", 429)
+        } catch (_: FirebaseException) {
+            throw OperationError("Firebase no pudo tramitar la recuperación. Vuelve a intentarlo.", 503)
+        }
+    }
 
     suspend fun login(email: String, password: String): FirebaseProfile {
         if (email.isBlank() || password.isEmpty()) throw OperationError("Ingresa tu correo y contraseña.")

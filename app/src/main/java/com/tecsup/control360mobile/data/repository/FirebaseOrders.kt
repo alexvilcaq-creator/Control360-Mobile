@@ -4,6 +4,7 @@ import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.Filter
 import com.tecsup.control360mobile.domain.*
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.tasks.await
 import java.util.UUID
@@ -27,14 +28,22 @@ internal class FirebaseOrders(private val store: FirebaseStore, private val cata
         val snapshot = store.row("pedidos", id).required()
         val order = snapshot.order()
         val located = async { locateItems(order.items) }
-        val history = store.rows(snapshot.reference.collection("eventos")).map {
+        order.copy(history = history(id), items = located.await())
+    }
+
+    suspend fun noticeOrders(): List<Order> = coroutineScope {
+        list(assigned = store.role == Role.WAREHOUSE)
+            .filter { it.status != OrderStatus.PENDING && it.status != OrderStatus.UNKNOWN }
+            .map { order -> async { order.copy(history = history(order.id)) } }.awaitAll()
+    }
+
+    private suspend fun history(id: Long): List<OrderEvent> =
+        store.rows(store.doc("pedidos", id).collection("eventos")).map {
             OrderEvent(
                 it.number("id"), OrderStatus.fromCode(it.text("status")),
                 it.getString("actor"), it.getString("note"), it.time("createdAt"),
             )
         }.sortedBy(OrderEvent::created)
-        order.copy(history = history, items = located.await())
-    }
 
     suspend fun locateItems(items: List<OrderItem>): List<OrderItem> = coroutineScope {
         if (items.isEmpty()) return@coroutineScope items

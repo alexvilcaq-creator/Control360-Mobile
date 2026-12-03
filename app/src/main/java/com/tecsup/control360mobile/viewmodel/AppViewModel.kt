@@ -5,7 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.tecsup.control360mobile.AppGraph
 import com.tecsup.control360mobile.data.local.Settings
 import com.tecsup.control360mobile.data.repository.attempt
-import com.tecsup.control360mobile.domain.Role
+import com.tecsup.control360mobile.domain.OperationError
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
@@ -14,7 +14,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
-internal data class FormStatus(val busy: Boolean = false, val error: String? = null)
+internal data class FormStatus(val busy: Boolean = false, val error: String? = null, val feedback: String? = null)
 
 internal class AppViewModel(private val graph: AppGraph) : ViewModel() {
     val access = graph.sessions.access
@@ -23,6 +23,8 @@ internal class AppViewModel(private val graph: AppGraph) : ViewModel() {
 
     private val _form = MutableStateFlow(FormStatus())
     val form = _form.asStateFlow()
+    private val _recovery = MutableStateFlow(FormStatus())
+    val recovery = _recovery.asStateFlow()
 
     init {
         restore(retry = false)
@@ -35,7 +37,16 @@ internal class AppViewModel(private val graph: AppGraph) : ViewModel() {
     fun login(user: String, password: String) = submit { graph.sessions.login(user, password) }
     fun loginFirebase(email: String, password: String) = submit { graph.sessions.loginFirebase(email, password) }
 
-    fun demo(role: Role) = submit { graph.sessions.demo(role) }
+    fun resetPassword(email: String) = submit(
+        status = _recovery, feedback = "Si existe una cuenta para ese correo, recibirás un enlace para restablecer tu contraseña.",
+    ) {
+        val accounts = graph.firebaseAccounts ?: throw OperationError("Firebase Authentication no está configurado.")
+        accounts.sendPasswordReset(email)
+    }
+
+    fun clearRecovery() {
+        if (!_recovery.value.busy) _recovery.value = FormStatus()
+    }
 
     fun configure(server: String, ai: String, onSaved: () -> Unit) = submit(onSaved) {
         graph.sessions.configure(server, ai)
@@ -54,12 +65,15 @@ internal class AppViewModel(private val graph: AppGraph) : ViewModel() {
         if (!_form.value.busy) _form.value = FormStatus()
     }
 
-    private fun submit(onSaved: () -> Unit = {}, block: suspend () -> Unit) {
-        if (_form.value.busy) return
-        _form.value = FormStatus(busy = true)
+    private fun submit(
+        onSaved: () -> Unit = {}, status: MutableStateFlow<FormStatus> = _form,
+        feedback: String? = null, block: suspend () -> Unit,
+    ) {
+        if (_form.value.busy || _recovery.value.busy) return
+        status.value = FormStatus(busy = true)
         viewModelScope.launch {
             val result = attempt(block)
-            _form.value = FormStatus(error = result.exceptionOrNull()?.toUiMessage())
+            status.value = result.fold({ FormStatus(feedback = feedback) }, { FormStatus(error = it.toUiMessage()) })
             if (result.isSuccess) onSaved()
         }
     }

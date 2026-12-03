@@ -1,6 +1,5 @@
 package com.tecsup.control360mobile.ui.screens
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -17,25 +16,9 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.tecsup.control360mobile.R
 import com.tecsup.control360mobile.data.local.Settings
-import com.tecsup.control360mobile.domain.Role
 import com.tecsup.control360mobile.ui.components.*
 import com.tecsup.control360mobile.ui.theme.*
 import com.tecsup.control360mobile.viewmodel.FormStatus
-
-@Composable
-private fun DemoRolePicker(busy: Boolean, onDemo: (Role) -> Unit) {
-    Panel {
-        Text("Elige un perfil de demostración", style = MaterialTheme.typography.titleMedium)
-        Text("Practica con datos de ejemplo en este dispositivo.", color = Mist)
-        Column {
-            Role.entries.forEach { role ->
-                TextButton({ onDemo(role) }, enabled = !busy) {
-                    Text(if (role == Role.SELLER) "Vendedor" else role.label)
-                }
-            }
-        }
-    }
-}
 
 @Composable
 internal fun LoginScreen(
@@ -43,7 +26,9 @@ internal fun LoginScreen(
     form: FormStatus,
     onLogin: (String, String) -> Unit,
     onConfigure: () -> Unit,
-    onDemo: (Role) -> Unit,
+    recovery: FormStatus,
+    onResetPassword: (String) -> Unit,
+    onClearRecovery: () -> Unit,
     notice: String?,
     retrySession: (() -> Unit)?,
     modifier: Modifier = Modifier,
@@ -53,7 +38,7 @@ internal fun LoginScreen(
     var password by remember { mutableStateOf("") }
     var revealed by remember { mutableStateOf(false) }
     var validation by rememberSaveable { mutableStateOf(false) }
-    var demoOptions by remember { mutableStateOf(false) }
+    var recoveryEmail by rememberSaveable { mutableStateOf<String?>(null) }
     val submit = {
         validation = true
         if (username.isNotBlank() && password.isNotEmpty() && (firebase || settings.server.isNotBlank())) {
@@ -124,10 +109,51 @@ internal fun LoginScreen(
                 )
             }
         }
-        OutlinedButton(
-            { demoOptions = !demoOptions }, enabled = !form.busy, modifier = Modifier.fillMaxWidth(),
-        ) { Text("Probar con datos de ejemplo") }
-        AnimatedVisibility(demoOptions) { DemoRolePicker(form.busy, onDemo) }
+        if (firebase) {
+            TextButton(
+                onClick = {
+                    onClearRecovery()
+                    recoveryEmail = username
+                },
+                enabled = !form.busy,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text("¿Olvidaste tu contraseña?")
+            }
+        }
+    }
+    val email = recoveryEmail
+    if (email != null) {
+        val close: () -> Unit = {
+            if (!recovery.busy) {
+                recoveryEmail = null
+                onClearRecovery()
+            }
+        }
+        AlertDialog(
+            onDismissRequest = close,
+            title = { Text("Restablecer contraseña") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (recovery.feedback != null) {
+                        Text(recovery.feedback)
+                    } else {
+                        OutlinedTextField(email, { recoveryEmail = it.take(254) }, label = { Text("Correo electrónico") },
+                            singleLine = true, enabled = !recovery.busy,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email))
+                        recovery.error?.let { InfoLine(it, R.drawable.ic_warning, Coral) }
+                        if (recovery.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                    }
+                }
+            },
+            confirmButton = {
+                if (recovery.feedback != null) TextButton(close) { Text("Cerrar") }
+                else TextButton({ onResetPassword(email) }, enabled = email.isNotBlank() && !recovery.busy) { Text("Enviar enlace") }
+            },
+            dismissButton = {
+                if (recovery.feedback == null) TextButton(close, enabled = !recovery.busy) { Text("Cancelar") }
+            },
+        )
     }
 }
 

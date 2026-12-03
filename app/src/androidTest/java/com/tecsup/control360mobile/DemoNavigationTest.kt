@@ -24,6 +24,7 @@ import androidx.compose.ui.test.pinch
 import androidx.compose.ui.test.swipe
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.tecsup.control360mobile.domain.Role
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertNotEquals
@@ -49,6 +50,9 @@ class DemoNavigationTest {
             waitFor("Correo electrónico")
             compose.onNodeWithText("Configurar servidor").assertDoesNotExist()
             compose.onNodeWithText("Contraseña").assertExists()
+            compose.onNodeWithText("Probar con datos de ejemplo").assertDoesNotExist()
+            clickInColumn("¿Olvidaste tu contraseña?")
+            waitFor("Restablecer contraseña")
             return
         }
         waitFor("Usuario o correo")
@@ -241,8 +245,9 @@ class DemoNavigationTest {
     }
 
     private fun enterDemo(role: String) {
-        clickInColumn("Probar con datos de ejemplo")
-        clickInColumn(if (role == "Ventas") "Vendedor" else role)
+        waitFor("Iniciar sesión")
+        val sessions = ApplicationProvider.getApplicationContext<Control360Application>().graph.sessions
+        runBlocking { sessions.demo(Role.entries.single { it.label == role }) }
     }
 
     private fun openRow(label: String) {

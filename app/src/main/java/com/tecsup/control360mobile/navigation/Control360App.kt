@@ -144,6 +144,7 @@ private fun PublicNavigation(access: Access.SignedOut, settings: Settings, form:
     val nav = rememberNavController()
     val current by nav.currentBackStackEntryAsState()
     val firebaseMode = model.firebaseAvailable
+    val recovery by model.recovery.collectAsStateWithLifecycle()
     val goBack: () -> Unit = {
         model.clearError()
         nav.popBackStack()
@@ -154,7 +155,7 @@ private fun PublicNavigation(access: Access.SignedOut, settings: Settings, form:
         LoginScreen(
             settings, form, if (firebaseMode) model::loginFirebase else model::login,
             { model.clearError(); nav.navigate(Route.SERVER) { launchSingleTop = true } },
-            model::demo,
+            recovery, model::resetPassword, model::clearRecovery,
             notice = access.message,
             retrySession = { model.restore() }.takeIf { access.retry },
             firebase = firebaseMode,

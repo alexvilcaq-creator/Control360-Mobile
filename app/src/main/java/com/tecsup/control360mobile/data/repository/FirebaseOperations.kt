@@ -28,7 +28,7 @@ internal class FirebaseOperations(
     val attendance = FirebaseAttendance(store)
     private val incidents = FirebaseIncidents(store)
     private val finance = FirebaseFinance(store)
-    private val notices = FirebaseNotices(store, catalog, orders, attendance, incidents)
+    private val notices = FirebaseNotices(store, orders, attendance)
     private val role = session.account.role
     val assistantQueries = AssistantQueries(
         role = role,
