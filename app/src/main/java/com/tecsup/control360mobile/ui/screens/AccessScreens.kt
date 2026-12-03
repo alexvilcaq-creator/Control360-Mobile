@@ -48,7 +48,6 @@ internal fun LoginScreen(
     retrySession: (() -> Unit)?,
     modifier: Modifier = Modifier,
     firebase: Boolean = false,
-    switchBackend: (() -> Unit)? = null,
 ) {
     var username by rememberSaveable { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
@@ -70,9 +69,7 @@ internal fun LoginScreen(
         if (retrySession != null) {
             OutlinedButton(retrySession, enabled = !form.busy, modifier = Modifier.fillMaxWidth()) { Text("Recuperar sesión") }
         }
-        if (firebase) {
-            switchBackend?.let { TextButton(it, enabled = !form.busy) { Text("Usar servidor Django") } }
-        } else if (settings.server.isBlank()) {
+        if (!firebase && settings.server.isBlank()) {
             Panel(padding = 12.dp) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconTile(R.drawable.ic_cloud, Sky, 36.dp)
@@ -80,7 +77,7 @@ internal fun LoginScreen(
                 }
                 TextButton(onConfigure) { Text("Configurar servidor") }
             }
-        } else {
+        } else if (!firebase) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(settings.server, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = Mist)
                 TextButton(onConfigure) { Text("Cambiar") }
@@ -127,7 +124,6 @@ internal fun LoginScreen(
                 )
             }
         }
-        if (!firebase) switchBackend?.let { TextButton(it, enabled = !form.busy) { Text("Usar Firebase") } }
         OutlinedButton(
             { demoOptions = !demoOptions }, enabled = !form.busy, modifier = Modifier.fillMaxWidth(),
         ) { Text("Probar con datos de ejemplo") }

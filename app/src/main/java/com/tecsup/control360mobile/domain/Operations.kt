@@ -30,7 +30,9 @@ enum class OrderStatus(val code: String, val label: String) {
     ACCEPTED("accepted", "Aceptado"),
     PREPARING("preparing", "En preparación"),
     READY("ready", "Listo"),
+    DISPATCHING("dispatching", "Confirmando entrega"),
     DELIVERED("delivered", "Entregado"),
+    CANCELING("canceling", "Cancelación en curso"),
     CANCELLED("cancelled", "Cancelado"),
     UNKNOWN("", "Estado desconocido");
 
@@ -70,8 +72,11 @@ data class Order(
     val payment: Payment? = null,
 ) {
     val code: String get() = "PED-${id.toString().padStart(4, '0')}"
-    internal val canRecordPayment: Boolean get() = payment == null && status != OrderStatus.CANCELLED && status != OrderStatus.UNKNOWN
+    internal val canRecordPayment: Boolean get() = payment == null && status.canRecordPayment
 }
+
+internal val OrderStatus.canRecordPayment: Boolean
+    get() = this in setOf(OrderStatus.PENDING, OrderStatus.ACCEPTED, OrderStatus.PREPARING, OrderStatus.READY, OrderStatus.DELIVERED)
 
 data class OrderItem(
     val productId: Long,

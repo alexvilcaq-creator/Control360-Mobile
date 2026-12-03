@@ -31,7 +31,7 @@ internal class FirebaseFinance(private val store: FirebaseStore) {
             val order = transaction.get(orderRef).required()
             val total = order.number("totalCents")
             val status = OrderStatus.fromCode(order.text("status"))
-            if (status == OrderStatus.CANCELLED || status == OrderStatus.UNKNOWN || total <= 0L) {
+            if (!status.canRecordPayment || total <= 0L) {
                 throw OperationError("El pedido no admite cobros.", 409)
             }
             order.getLong("paymentId")?.let { return@transaction it }

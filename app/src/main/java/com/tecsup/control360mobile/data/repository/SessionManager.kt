@@ -69,6 +69,10 @@ internal class SessionManager(
                 _access.value = active
                 return@withLock active.session
             }
+            if (accounts != null) {
+                _access.value = Access.SignedOut()
+                return@withLock null
+            }
             val settings = preferences.settings.first()
             if (settings.server.isBlank()) {
                 _access.value = Access.SignedOut()

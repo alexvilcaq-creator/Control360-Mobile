@@ -9,7 +9,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -53,6 +52,7 @@ private object Route {
     const val DASHBOARD = "dashboard"
     const val ORDERS = "orders"
     const val NEW_ORDER = "new-order"
+    const val RESERVATIONS = "reservations"
     const val NEW_PRODUCT = "new-product"
     const val EDIT_PRODUCT = "edit-product/{id}"
     const val STAFF = "staff"
@@ -140,7 +140,7 @@ internal fun Control360App(graph: AppGraph, openInbox: Boolean, consumeInbox: ()
 private fun PublicNavigation(access: Access.SignedOut, settings: Settings, form: FormStatus, model: AppViewModel) {
     val nav = rememberNavController()
     val current by nav.currentBackStackEntryAsState()
-    var firebaseMode by rememberSaveable(model.firebaseAvailable) { mutableStateOf(model.firebaseAvailable) }
+    val firebaseMode = model.firebaseAvailable
     val goBack: () -> Unit = {
         model.clearError()
         nav.popBackStack()
@@ -148,20 +148,14 @@ private fun PublicNavigation(access: Access.SignedOut, settings: Settings, form:
 
     @Composable
     fun AccessForm() {
-        key(firebaseMode) {
-            LoginScreen(
-                settings, form, if (firebaseMode) model::loginFirebase else model::login,
-                { model.clearError(); nav.navigate(Route.SERVER) { launchSingleTop = true } },
-                model::demo,
-                notice = access.message,
-                retrySession = { model.restore() }.takeIf { access.retry },
-                firebase = firebaseMode,
-                switchBackend = {
-                    model.clearError()
-                    firebaseMode = !firebaseMode
-                }.takeIf { model.firebaseAvailable },
-            )
-        }
+        LoginScreen(
+            settings, form, if (firebaseMode) model::loginFirebase else model::login,
+            { model.clearError(); nav.navigate(Route.SERVER) { launchSingleTop = true } },
+            model::demo,
+            notice = access.message,
+            retrySession = { model.restore() }.takeIf { access.retry },
+            firebase = firebaseMode,
+        )
     }
 
     Scaffold(
@@ -181,9 +175,15 @@ private fun PublicNavigation(access: Access.SignedOut, settings: Settings, form:
             // The previous start destination may still exist in a saved back stack.
             composable(Route.WELCOME) { AccessForm() }
             composable(Route.SERVER) {
-                ServerScreen(settings, form, { url, ai ->
-                    model.configure(url, ai) { nav.popBackStack() }
-                })
+                if (firebaseMode) {
+                    LaunchedEffect(nav) {
+                        nav.navigate(Route.LOGIN) { popUpTo(Route.SERVER) { inclusive = true }; launchSingleTop = true }
+                    }
+                } else {
+                    ServerScreen(settings, form, { url, ai ->
+                        model.configure(url, ai) { nav.popBackStack() }
+                    })
+                }
             }
         }
     }
@@ -212,7 +212,7 @@ private fun OperationsNavigation(
     }
     val primary = tabs.find { it.route == tabRoute }
     val openMap: () -> Unit = { nav.navigate(Route.WORK_SITES) { launchSingleTop = true } }
-    val createOrder: (() -> Unit)? = if (role.canCreateOrders && firebase == null) {
+    val createOrder: (() -> Unit)? = if (role.canCreateOrders) {
         { nav.navigate(Route.NEW_ORDER) { launchSingleTop = true } }
     } else null
 
@@ -232,6 +232,7 @@ private fun OperationsNavigation(
                 Header(
                     when (route) {
                         Route.NEW_ORDER -> "Pedidos"
+                        Route.RESERVATIONS -> "Reservas"
                         Route.NEW_PRODUCT, Route.EDIT_PRODUCT -> "Inventario"
                         Route.STAFF -> "Personal"
                         Route.STAFF_SHIFT -> "Turno"
@@ -289,7 +290,12 @@ private fun OperationsNavigation(
                     customers = ({ nav.navigate(Route.CUSTOMERS) }).takeIf { firebase != null && role == Role.SELLER },
                 )
             }
-            orderLists(repository, role, createOrder, firebase != null) { nav.navigate(Route.order(it)) }
+            val reservations = ({ nav.navigate(Route.RESERVATIONS) }).takeIf { firebase != null && role.canUsePayments }
+            orderLists(repository, role, createOrder, reservations) { nav.navigate(Route.order(it)) }
+            if (firebase != null && reservations != null) composable(Route.RESERVATIONS) {
+                val model: FirebaseReservationsViewModel = viewModel { FirebaseReservationsViewModel(firebase.checkout) }
+                FirebaseReservationsScreen(model, canSubmit = role == Role.SELLER)
+            }
             composable(Route.NEW_ORDER) {
                 // Older versions saved this destination in the administrator's back stack.
                 if (createOrder == null) {
@@ -492,13 +498,13 @@ private fun NavGraphBuilder.locationMaps(
 }
 
 private fun NavGraphBuilder.orderLists(
-    repository: Control360Repository, role: Role, create: (() -> Unit)?, firebase: Boolean, open: (Long) -> Unit,
+    repository: Control360Repository, role: Role, create: (() -> Unit)?, reservations: (() -> Unit)?, open: (Long) -> Unit,
 ) {
     @Composable
     fun OrderList(status: OrderStatus? = null, assigned: Boolean = false) {
         val state: OrdersViewModel = viewModel { OrdersViewModel(repository, status, assigned) }
         LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { state.resume() }
-        OrdersScreen(state, role, open, create = create, firebase = firebase)
+        OrdersScreen(state, role, open, create = create, reservations = reservations)
     }
     composable(
         Route.ORDER_LIST,

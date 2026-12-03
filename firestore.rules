@@ -34,6 +34,10 @@ service cloud.firestore {
       return value is int && value >= 0 && value <= 2147483647;
     }
 
+    function validBalance(data) {
+      return stock(data.stock) && stock(data.get('heldStock', 0)) && stock(data.stock + data.get('heldStock', 0));
+    }
+
     match /personal/{uid} {
       allow get: if request.auth != null &&
         ((request.auth.uid == uid && resource.data.active == true) || isActiveAdmin());
@@ -60,8 +64,9 @@ service cloud.firestore {
     }
 
     function validProduct(data, id) {
-      return fields(data, ['id', 'sku', 'barcode', 'name', 'description', 'categoryId',
-          'locationId', 'priceCents', 'minimum', 'active', 'updatedAt', 'photoUrl', 'stock', 'movementId']) &&
+      let required = ['id', 'sku', 'barcode', 'name', 'description', 'categoryId',
+        'locationId', 'priceCents', 'minimum', 'active', 'updatedAt', 'photoUrl', 'stock', 'movementId'];
+      return data.keys().hasAll(required) && data.keys().hasOnly(required.concat(['heldStock'])) &&
         numericId(id, data.id) && label(data.sku, 50) && label(data.name, 160) &&
         (data.barcode == null || label(data.barcode, 64)) &&
         data.description is string && data.description.size() <= 4096 &&
@@ -69,27 +74,32 @@ service cloud.firestore {
         (data.locationId == null ||
           (data.locationId is int && exists(/databases/$(database)/documents/ubicaciones/$(string(data.locationId))))) &&
         data.priceCents is int && data.priceCents >= 0 && data.priceCents <= 999999999999 &&
-        stock(data.minimum) && data.active is bool && data.updatedAt == request.time;
+        stock(data.minimum) && validBalance(data) && data.active is bool && data.updatedAt == request.time;
     }
 
     function adjustment(old, updated, id) {
       let movementPath = /databases/$(database)/documents/movimientosStock/$(updated.movementId);
       let movement = getAfter(movementPath).data;
       return updated.diff(old).affectedKeys().hasOnly(['stock', 'movementId', 'updatedAt']) &&
-        updated.updatedAt == request.time && stock(updated.stock) && updated.stock != old.stock &&
+        updated.updatedAt == request.time && validBalance(updated) && updated.stock != old.stock &&
         !exists(movementPath) && movement.productId == int(id) &&
         movement.previous == old.stock && movement.balance == updated.stock;
     }
 
     match /productos/{id} {
-      allow get, list: if isActiveAdmin() || (isStaff() && resource.data.active == true);
+      allow list: if isActiveAdmin() || (isStaff() && resource.data.active == true);
+      allow get: if isActiveAdmin() || (isStaff() && resource.data.active == true) ||
+        (hasRole(['seller']) && resource.data.get('heldStock', 0) > 0);
       allow create: if isActiveAdmin() && validProduct(request.resource.data, id) &&
-        request.resource.data.stock == 0 && request.resource.data.movementId == null && request.resource.data.photoUrl == null;
-      allow update: if isActiveAdmin() &&
+        request.resource.data.stock == 0 && request.resource.data.get('heldStock', 0) == 0 &&
+        request.resource.data.movementId == null && request.resource.data.photoUrl == null;
+      allow update: if (isActiveAdmin() &&
         ((request.resource.data.diff(resource.data).affectedKeys().hasOnly([
             'sku', 'barcode', 'name', 'description', 'categoryId', 'locationId', 'priceCents', 'minimum', 'active', 'updatedAt'
           ]) && validProduct(request.resource.data, id)) ||
-          (request.resource.data.movementId is string && adjustment(resource.data, request.resource.data, id)));
+          (request.resource.data.movementId is string && adjustment(resource.data, request.resource.data, id)))) ||
+        (hasRole(['seller', 'admin']) && request.resource.data.movementId is string &&
+          checkoutStock(resource.data, request.resource.data, id));
     }
 
     function validMovement(data, id) {
@@ -105,7 +115,8 @@ service cloud.firestore {
 
     match /movimientosStock/{id} {
       allow read: if isActiveAdmin();
-      allow create: if isActiveAdmin() && validMovement(request.resource.data, id);
+      allow create: if (isActiveAdmin() && validMovement(request.resource.data, id)) ||
+        (hasRole(['seller', 'admin']) && validCheckoutMovement(request.resource.data, id));
     }
 
     function canSell(data) {
@@ -132,7 +143,8 @@ service cloud.firestore {
         (sameWorker && (isActiveAdmin() || owner) && (
           (before.status == 'accepted' && after.status == 'preparing' && validAssignment(after)) ||
           (before.status == 'preparing' && after.status == 'ready'))) ||
-        (sameWorker && before.status == 'ready' && after.status == 'delivered' && canSell(before));
+        (sameWorker && before.get('reservationId', null) == null &&
+          before.status == 'ready' && after.status == 'delivered' && canSell(before));
     }
 
     function validEvent(data, status) {
@@ -182,21 +194,187 @@ service cloud.firestore {
 
     match /pedidos/{id} {
       allow get, list: if canReadOrder(resource.data);
+      allow create: if hasRole(['seller']) && checkoutPublication(request.resource.data, id);
       allow update: if (request.resource.data.eventId is string &&
           orderStep(resource.data, request.resource.data, id)) ||
         (request.resource.data.updatedAt == request.time &&
           request.resource.data.diff(resource.data).affectedKeys().hasOnly(['paymentId', 'updatedAt']) &&
           ((request.resource.data.paymentId is int && newPayment(resource.data, request.resource.data)) ||
-            (resource.data.paymentId is int && removePayment(resource.data, request.resource.data))));
+            (resource.data.paymentId is int && removePayment(resource.data, request.resource.data)))) ||
+        (canSell(resource.data) && resource.data.get('reservationId', null) is string &&
+          checkoutOrderTransition(resource.data, request.resource.data, id));
 
       match /eventos/{eventId} {
         function parent() {
           return /databases/$(database)/documents/pedidos/$(id);
         }
         allow read: if canReadOrder(get(parent()).data);
-        allow create: if isStaff() && get(parent()).data.eventId != eventId && getAfter(parent()).data.eventId == eventId &&
+        allow create: if isStaff() && (!exists(parent()) || get(parent()).data.eventId != eventId) &&
+          getAfter(parent()).data.eventId == eventId &&
           validEvent(request.resource.data, getAfter(parent()).data.status);
       }
+    }
+
+    function reservationPath(id) {
+      return /databases/$(database)/documents/reservasPedidos/$(id);
+    }
+
+    function productPath(id) {
+      return /databases/$(database)/documents/productos/$(id);
+    }
+
+    function stockMovementPath(id) {
+      return /databases/$(database)/documents/movimientosStock/$(id);
+    }
+
+    function checkoutOwner(data) {
+      return hasRole(['seller']) && data.sellerUid == request.auth.uid;
+    }
+
+    function validDraft(data, id) {
+      let customer = get(/databases/$(database)/documents/clientes/$(string(data.customerId))).data;
+      return fields(data, ['id', 'orderId', 'requestKey', 'customerId', 'customer', 'sellerUid', 'seller', 'requested',
+          'held', 'items', 'totalCents', 'state', 'lastMovement', 'resolutionNote', 'createdAt', 'updatedAt']) &&
+        data.id == id && data.requestKey is string && data.requestKey.matches('[a-f0-9-]{36}') &&
+        id == request.auth.uid + '~' + data.requestKey && data.sellerUid == request.auth.uid &&
+        data.seller == personal(request.auth.uid).name && data.orderId is int && data.orderId > 0 &&
+        data.customerId is int && data.customer == customer.name && data.requested is map &&
+        data.requested.size() >= 1 && data.requested.size() <= 30 && data.held == {} && data.items == [] &&
+        data.totalCents == 0 && data.state == 'reserving' && data.lastMovement == null &&
+        data.resolutionNote == '' && data.createdAt == request.time && data.updatedAt == request.time;
+    }
+
+    function reserveItem(before, after, movement, product, key) {
+      let item = after.held[key];
+      let quantity = before.requested[key];
+      return checkoutOwner(before) && before.state == 'reserving' && movement.kind == 'reserve' &&
+        !(key in before.held) && fields(item, ['productId', 'quantity', 'sku', 'name', 'locationId', 'priceCents']) &&
+        product.active == true && quantity is int && quantity > 0 && quantity <= 99999 &&
+        item.productId == movement.productId && item.productId == product.id && item.quantity == quantity &&
+        item.sku == product.sku && item.name == product.name && item.locationId == product.locationId &&
+        item.priceCents == product.priceCents && item.priceCents is int &&
+        item.priceCents >= 0 && item.priceCents <= 999999999999 &&
+        movement.delta == -quantity &&
+        after.items == before.items.concat([item]) && after.totalCents == before.totalCents + quantity * item.priceCents;
+    }
+
+    function finishItem(before, after, movement, key) {
+      let item = before.held[key];
+      return canSell(before) && !(key in after.held) &&
+        ((before.state in ['aborting', 'canceling'] && movement.kind == 'release' && movement.delta == item.quantity) ||
+          (before.state == 'dispatching' && movement.kind == 'dispatch' && movement.delta == 0)) &&
+        movement.heldDelta == -item.quantity &&
+        after.items == before.items && after.totalCents == before.totalCents;
+    }
+
+    function reservationMovement(before, after, id) {
+      let path = stockMovementPath(after.lastMovement);
+      let movement = getAfter(path).data;
+      let key = string(movement.productId);
+      return after.diff(before).affectedKeys().hasOnly(['held', 'items', 'totalCents', 'lastMovement', 'updatedAt']) &&
+        after.updatedAt == request.time && !exists(path) && movement.reservationId == id &&
+        after.held.diff(before.held).affectedKeys().hasOnly([key]) &&
+        ((movement.kind == 'reserve' && movement.heldDelta == -movement.delta &&
+          reserveItem(before, after, movement, get(productPath(key)).data, key)) ||
+          (movement.kind in ['release', 'dispatch'] && finishItem(before, after, movement, key)));
+    }
+
+    function checkoutStock(before, after, id) {
+      let path = stockMovementPath(after.movementId);
+      let movement = getAfter(path).data;
+      return after.diff(before).affectedKeys().hasOnly(['stock', 'heldStock', 'movementId', 'updatedAt']) &&
+        after.updatedAt == request.time && validBalance(after) && !exists(path) &&
+        movement.kind in ['reserve', 'release', 'dispatch'] && movement.productId == int(id) &&
+        movement.previous == before.stock && movement.balance == after.stock &&
+        before.get('heldStock', 0) + movement.heldDelta == after.heldStock;
+    }
+
+    function validCheckoutMovement(data, id) {
+      let product = productPath(string(data.productId));
+      let before = get(product).data;
+      let after = getAfter(product).data;
+      let reservation = reservationPath(data.reservationId);
+      return fields(data, ['productId', 'previous', 'delta', 'balance', 'reason', 'actorUid', 'createdAt',
+          'kind', 'reservationId', 'heldDelta']) &&
+        data.productId is int && data.actorUid == request.auth.uid &&
+        data.createdAt == request.time && label(data.reason, 200) && stock(data.previous) && stock(data.balance) &&
+        data.delta is int && data.heldDelta is int && data.heldDelta != 0 && data.previous + data.delta == data.balance &&
+        before.stock == data.previous && after.stock == data.balance && after.movementId == id &&
+        before.get('heldStock', 0) + data.heldDelta == after.heldStock &&
+        get(reservation).data.lastMovement != id && getAfter(reservation).data.lastMovement == id;
+    }
+
+    function orderRef(id) {
+      return /databases/$(database)/documents/pedidos/$(id);
+    }
+
+    function publishedOrder(draft, order, id) {
+      return fields(order, ['id', 'customerId', 'customer', 'sellerUid', 'seller', 'workerUid', 'worker', 'status',
+        'totalCents', 'items', 'eventId', 'paymentId', 'createdAt', 'updatedAt', 'reservationId']) &&
+        numericId(id, order.id) && order.id == draft.orderId && order.reservationId == draft.id &&
+        order.customerId == draft.customerId && order.customer == draft.customer &&
+        order.sellerUid == draft.sellerUid && order.seller == draft.seller &&
+        order.status == 'pending' && order.workerUid == null && order.worker == null && order.paymentId == null &&
+        order.totalCents == draft.totalCents && order.items == draft.items &&
+        order.createdAt == request.time && order.updatedAt == request.time && order.eventId is string &&
+        validEvent(getAfter(/databases/$(database)/documents/pedidos/$(id)/eventos/$(order.eventId)).data, 'pending');
+    }
+
+    function checkoutPublication(order, id) {
+      let path = reservationPath(order.reservationId);
+      let draft = get(path).data;
+      return checkoutOwner(draft) && draft.state == 'reserving' && getAfter(path).data.state == 'published' &&
+        publishedOrder(draft, order, id);
+    }
+
+    function canCancelOrder(order) {
+      return order.paymentId == null &&
+        ((isActiveAdmin() && order.status in ['pending', 'accepted', 'preparing', 'ready']) ||
+         (checkoutOwner(order) && order.status == 'pending'));
+    }
+
+    function checkoutOrderTransition(before, after, id) {
+      let path = reservationPath(before.reservationId);
+      let old = get(path).data;
+      let draft = getAfter(path).data;
+      let event = /databases/$(database)/documents/pedidos/$(id)/eventos/$(after.eventId);
+      return old.orderId == before.id && after.eventId is string && !exists(event) &&
+        after.diff(before).affectedKeys().hasOnly(['status', 'updatedAt', 'eventId']) &&
+        after.updatedAt == request.time && validEvent(getAfter(event).data, after.status) &&
+        ((old.state == 'published' && (
+          (canCancelOrder(before) && after.status == 'canceling' && draft.state == 'canceling') ||
+          (before.status == 'ready' && after.status == 'dispatching' && draft.state == 'dispatching'))) ||
+         (old.held == {} && (
+          (old.state == 'canceling' && before.status == 'canceling' && after.status == 'cancelled' && draft.state == 'cancelled') ||
+          (old.state == 'dispatching' && before.status == 'dispatching' && after.status == 'delivered' && draft.state == 'dispatched'))));
+    }
+
+    function completeReservation(before, after, id) {
+      let path = orderRef(string(before.orderId));
+      return after.updatedAt == request.time && after.diff(before).affectedKeys().hasOnly(['state', 'updatedAt', 'resolutionNote']) &&
+        after.resolutionNote is string && after.resolutionNote.size() <= 200 &&
+        ((before.state == 'reserving' && checkoutOwner(before) && after.state == 'published' &&
+          before.held.keys().toSet() == before.requested.keys().toSet() && before.items.size() == before.requested.size() &&
+          !exists(path) && publishedOrder(before, getAfter(path).data, string(before.orderId))) ||
+         (canSell(before) && (
+          (before.state == 'reserving' && after.state == 'aborting') ||
+          (before.state == 'aborting' && before.held == {} && after.state == 'aborted') ||
+          (before.state == 'published' && get(path).data.reservationId == id &&
+            ((after.state == 'canceling' && getAfter(path).data.status == 'canceling') ||
+             (after.state == 'dispatching' && getAfter(path).data.status == 'dispatching'))) ||
+          (before.held == {} && get(path).data.reservationId == id &&
+            ((before.state == 'canceling' && after.state == 'cancelled' && getAfter(path).data.status == 'cancelled') ||
+             (before.state == 'dispatching' && after.state == 'dispatched' && getAfter(path).data.status == 'delivered'))))));
+    }
+
+    match /reservasPedidos/{id} {
+      allow get: if isActiveAdmin() || (hasRole(['seller']) && id.split('~')[0] == request.auth.uid);
+      allow list: if canSell(resource.data);
+      allow create: if hasRole(['seller']) && validDraft(request.resource.data, id);
+      allow update: if hasRole(['seller', 'admin']) &&
+        ((request.resource.data.lastMovement is string && request.resource.data.lastMovement != resource.data.lastMovement &&
+          reservationMovement(resource.data, request.resource.data, id)) ||
+         (request.resource.data.state != resource.data.state && completeReservation(resource.data, request.resource.data, id)));
     }
 
     match /clientes/{id} {

@@ -23,6 +23,7 @@ internal class FirebaseOperations(
 ) : Control360Repository {
     private val store = FirebaseStore(database, session, sessions)
     val catalog = FirebaseCatalog(store)
+    val checkout = FirebaseCheckout(store)
     private val orders = FirebaseOrders(store)
     val attendance = FirebaseAttendance(store)
     private val incidents = FirebaseIncidents(store)
@@ -87,15 +88,23 @@ internal class FirebaseOperations(
     }
 
     override suspend fun transition(id: Long, action: OrderAction, worker: Long?, note: String): Order {
-        val order = orders.transition(id, action, worker, note)
-        return if (role.canUsePayments) order.copy(payment = finance.current(id)) else order
+        if (!action.allows(role)) throw OperationError("Tu cuenta no puede realizar esta acción.", 403)
+        if (action == OrderAction.CANCEL || action == OrderAction.DELIVER) {
+            val snapshot = orders.snapshot(id)
+            if (action == OrderAction.CANCEL || snapshot.getString("reservationId") != null) {
+                checkout.finish(snapshot, action, note)
+                return order(id).value
+            }
+        }
+        orders.transition(id, action, worker, note)
+        return order(id).value
     }
 
     override suspend fun workers(): List<Worker> = orders.workers().map { Worker(firebaseAccountId(it.id), it.text("name")) }
     suspend fun customerDirectory(): List<Customer> = orders.customers("")
     override suspend fun customers(query: String, page: Int): Page<Customer> = orders.customers(query.trim()).asPage(page)
     override suspend fun createCustomer(input: CustomerInput): Customer = orders.createCustomer(input)
-    override suspend fun createOrder(submission: OrderSubmission): Order = pendingService("El envío de pedidos con reserva de stock")
+    override suspend fun createOrder(submission: OrderSubmission): Order = order(checkout.submit(submission)).value
 
     override suspend fun staff(): StaffDirectory {
         store.requireAdmin()

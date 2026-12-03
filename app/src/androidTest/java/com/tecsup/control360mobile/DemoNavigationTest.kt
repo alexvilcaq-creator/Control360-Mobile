@@ -47,7 +47,9 @@ class DemoNavigationTest {
         val app = ApplicationProvider.getApplicationContext<Control360Application>()
         if (app.graph.firebaseAccounts != null) {
             waitFor("Correo electrónico")
-            clickInColumn("Usar servidor Django")
+            compose.onNodeWithText("Configurar servidor").assertDoesNotExist()
+            compose.onNodeWithText("Contraseña").assertExists()
+            return
         }
         waitFor("Usuario o correo")
         compose.onNodeWithText("Iniciar sesión").assertIsDisplayed()

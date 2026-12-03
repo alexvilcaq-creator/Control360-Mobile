@@ -131,9 +131,9 @@ internal val OrderStatus.artIcon: Int
         OrderStatus.PENDING -> R.drawable.ic_attendance
         OrderStatus.ACCEPTED -> R.drawable.ic_check
         OrderStatus.PREPARING -> R.drawable.ic_work
-        OrderStatus.READY -> R.drawable.ic_orders
+        OrderStatus.READY, OrderStatus.DISPATCHING -> R.drawable.ic_orders
         OrderStatus.DELIVERED -> R.drawable.ic_package
-        OrderStatus.CANCELLED -> R.drawable.ic_clear
+        OrderStatus.CANCELING, OrderStatus.CANCELLED -> R.drawable.ic_clear
         OrderStatus.UNKNOWN -> R.drawable.ic_info
     }
 

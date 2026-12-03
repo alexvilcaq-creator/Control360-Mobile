@@ -10,6 +10,7 @@ import { test } from 'node:test';
 import { deleteApp, initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { getFirestore, Timestamp } from 'firebase-admin/firestore';
+import { verifyCheckout } from './test-checkout.mjs';
 
 const projectId = 'demo-vendia';
 const authHost = process.env.FIREBASE_AUTH_EMULATOR_HOST;
@@ -313,6 +314,9 @@ test('Firebase aplica permisos y transacciones de operaciones para los tres role
     const read = doc(`lecturasAvisos/${worker.uid}/avisos/111`);
     await commit(seller, 403, write(read, {}, time('readAt')));
     await commit(worker, 200, write(read, {}, time('readAt')));
+
+    await verifyCheckout({ db, admin, seller, worker, outsider: unknown, customer: customerData, productData,
+      commit, check, doc, write, time, merge });
 
     await commit(seller, 403, write(sellerPath.slice(1), { active: false }, merge()));
     await commit(admin, 403, write(adminPath.slice(1), { name: 'Otro nombre' }, merge()));

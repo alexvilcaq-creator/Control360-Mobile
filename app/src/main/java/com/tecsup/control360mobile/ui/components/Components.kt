@@ -113,7 +113,8 @@ internal val OrderStatus.tint: Color get() = when (this) {
     OrderStatus.ACCEPTED -> Lilac
     OrderStatus.PREPARING -> Sky
     OrderStatus.READY, OrderStatus.DELIVERED -> Emerald
-    OrderStatus.CANCELLED -> Coral
+    OrderStatus.CANCELING, OrderStatus.CANCELLED -> Coral
+    OrderStatus.DISPATCHING -> Sky
     OrderStatus.UNKNOWN -> Mist
 }
 

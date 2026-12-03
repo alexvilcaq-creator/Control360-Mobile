@@ -98,9 +98,13 @@ internal class FirebaseCatalog(private val store: FirebaseStore) {
         val product = store.doc("productos", id)
         val movement = store.collection("movimientosStock").document(UUID.randomUUID().toString())
         val balance = store.transaction { transaction ->
-            val previous = transaction.get(product).required().number("stock")
+            val current = transaction.get(product).required()
+            val previous = current.number("stock")
             val balance = previous + delta.toLong()
-            if (balance !in 0..Int.MAX_VALUE.toLong()) throw OperationError("El saldo de stock está fuera de rango.", 422)
+            val held = current.getLong("heldStock") ?: 0
+            if (balance < 0 || balance + held > Int.MAX_VALUE) {
+                throw OperationError("Revisa el saldo disponible y las unidades reservadas antes de ajustar el stock.", 422)
+            }
             transaction.update(product, mapOf("stock" to balance, "movementId" to movement.id, "updatedAt" to nowOnServer()))
             transaction.set(movement, mapOf(
                 "productId" to id, "previous" to previous, "delta" to delta, "balance" to balance,

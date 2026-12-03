@@ -74,6 +74,33 @@ internal fun FirebaseMovementsScreen(model: FirebaseMovementsViewModel) {
 }
 
 @Composable
+internal fun FirebaseReservationsScreen(model: FirebaseReservationsViewModel, canSubmit: Boolean) {
+    val state by model.detail.collectAsStateWithLifecycle()
+    ScreenColumn {
+        PageTitle("Reservas pendientes", "Recupera un envío interrumpido o devuelve sus existencias")
+        FirebaseOperationFeedback(state)
+        ContentPanel(state.content, model::refresh) { entries, _ ->
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (entries.isEmpty()) {
+                    StatePanel("Sin reservas pendientes", "Los envíos interrumpidos aparecerán aquí.", R.drawable.ic_orders)
+                }
+                entries.forEach { entry ->
+                    Panel {
+                        RowTitle(entry.customer, entry.seller)
+                        DataRow("Partidas reservadas", "${entry.held} de ${entry.requested}")
+                        if (canSubmit && !entry.releasing) {
+                            TextButton({ model.resume(entry.id) }, enabled = !state.busy) { Text("Reanudar envío") }
+                        }
+                        TextButton({ model.release(entry.id) }, enabled = !state.busy) { Text("Liberar existencias") }
+                    }
+                }
+                OutlinedButton(model::refresh, enabled = !state.busy) { Text("Actualizar") }
+            }
+        }
+    }
+}
+
+@Composable
 internal fun FirebaseShiftScreen(model: FirebaseShiftViewModel) {
     val state by model.detail.collectAsStateWithLifecycle()
     val labels = listOf("Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom")

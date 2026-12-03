@@ -35,6 +35,8 @@ internal class FirebaseOrders(private val store: FirebaseStore) {
         return snapshot.order(history, locations)
     }
 
+    suspend fun snapshot(id: Long): DocumentSnapshot = store.row("pedidos", id).required()
+
     suspend fun workers(): List<DocumentSnapshot> {
         store.requireAdmin()
         return store.rows(store.collection("personal").whereEqualTo("role", Role.WAREHOUSE.code))
@@ -122,12 +124,12 @@ internal class FirebaseOrders(private val store: FirebaseStore) {
     private fun DocumentSnapshot.actions(): List<OrderAction> {
         val status = OrderStatus.fromCode(text("status"))
         val own = text("workerUid") == store.uid
-        return when (store.role) {
+        val actions = when (store.role) {
             Role.ADMIN -> when (status) {
                 OrderStatus.PENDING, OrderStatus.ACCEPTED -> listOf(OrderAction.ASSIGN) +
                     listOfNotNull(OrderAction.PREPARE.takeIf { status == OrderStatus.ACCEPTED && text("workerUid").isNotBlank() })
                 OrderStatus.PREPARING -> listOf(OrderAction.READY)
-                OrderStatus.READY -> listOf(OrderAction.DELIVER)
+                OrderStatus.READY, OrderStatus.DISPATCHING -> listOf(OrderAction.DELIVER)
                 else -> emptyList()
             }
             Role.WAREHOUSE -> when {
@@ -136,8 +138,14 @@ internal class FirebaseOrders(private val store: FirebaseStore) {
                 own && status == OrderStatus.PREPARING -> listOf(OrderAction.READY)
                 else -> emptyList()
             }
-            Role.SELLER -> listOfNotNull(OrderAction.DELIVER.takeIf { status == OrderStatus.READY })
+            Role.SELLER -> listOfNotNull(OrderAction.DELIVER.takeIf { status in setOf(OrderStatus.READY, OrderStatus.DISPATCHING) })
         }
+        val cancellable = getString("reservationId") != null && getLong("paymentId") == null && when (store.role) {
+            Role.ADMIN -> status in setOf(OrderStatus.PENDING, OrderStatus.ACCEPTED, OrderStatus.PREPARING, OrderStatus.READY, OrderStatus.CANCELING)
+            Role.SELLER -> status in setOf(OrderStatus.PENDING, OrderStatus.CANCELING)
+            Role.WAREHOUSE -> false
+        }
+        return if (cancellable) actions + OrderAction.CANCEL else actions
     }
 
     private companion object {
