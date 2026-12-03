@@ -176,6 +176,18 @@ private fun planSchema(role: Role): Schema {
         "previous" to Schema.integer(minimum = 0.0, maximum = 3.0),
         "inventory" to Schema.enumeration(AssistantInventoryFilter.entries.map { it.name }),
         "detail" to Schema.enumeration(AssistantDetail.entries.map { it.name }),
+        "calculation" to Schema.obj(
+            mapOf(
+                "operation" to Schema.enumeration(AssistantOperation.entries.map { it.name }),
+                "measure" to Schema.enumeration(AssistantMeasure.entries.filter { it.allows(role) }.map { it.name }),
+                "groupBy" to Schema.enumeration(
+                    AssistantTopic.entries.filter { it.allows(role) }
+                        .flatMap { it.calculationGroups().orEmpty() }.distinct().map { it.name },
+                ),
+            ),
+            optionalProperties = listOf("measure", "groupBy"),
+            nullable = true,
+        ),
     )
     val allowedFilters = if (role.canUsePayments) filters + ("highestPrice" to Schema.boolean()) else filters
     val topic = Schema.enumeration(AssistantTopic.entries.filter { it.allows(role) }.map { it.name })
@@ -235,7 +247,7 @@ private fun AssistantClarification.message() = when (this) {
     AssistantClarification.PRODUCT -> "¿Qué producto quieres consultar? Puedes indicarme el nombre o el SKU."
     AssistantClarification.PERIOD -> "¿Qué fecha o período quieres revisar?"
     AssistantClarification.TOPIC -> "¿Qué parte de tus operaciones quieres revisar? Dame un producto, estado o período si lo tienes."
-    AssistantClarification.UNSUPPORTED -> "Los datos de Vendia no permiten responder esa pregunta. Puedo consultar los módulos disponibles para tu puesto."
+    AssistantClarification.UNSUPPORTED -> "No pude preparar una consulta verificable para esa pregunta. Puedes indicar qué registro, cifra o período quieres consultar en Vendia."
     AssistantClarification.PERMISSION -> "Tu puesto no tiene permiso para consultar esa información."
 }
 
@@ -244,7 +256,7 @@ private val PLAN_INSTRUCTIONS = """
     Tu única salida es un objeto JSON { "queries": [...], "clarification": null }. No redactes los resultados.
     Cada consulta tiene "topic" de las operaciones listadas en el mensaje. Puedes agregar "term" (solo nombre,
     categoría, SKU, código de pedido/cobro, código de pasillo o nombre de tipo de incidencia según la operación),
-    "state" (uno de los códigos explícitos del tema), "inventory" (ALL, LOW, OUT o AVAILABLE, solo en INVENTORY),
+    "state" (uno de los códigos explícitos del tema), "inventory" (ALL, ACTIVE, INACTIVE, LOW, OUT o AVAILABLE, solo en INVENTORY),
     "detail" (SUMMARY, LIST o LOCATION), y "from" y "to" como fechas ISO YYYY-MM-DD inclusivas.
     Solo ORDERS, PREPARATION, PAYMENTS, INCIDENTS y ATTENDANCE permiten filtrar por fecha. Para un día usa la misma fecha en ambos extremos.
     El stock actual se consulta en INVENTORY. Para reposición usa LOW y LIST. LOCATION muestra dónde están los productos
@@ -254,6 +266,17 @@ private val PLAN_INSTRUCTIONS = """
     Si el mensaje habilita precios, «¿cuál es el producto más caro o costoso?» usa INVENTORY con highestPrice true y
     detail LIST. No confundas precio de venta con costo de compra. Si pregunta por el más caro de esos productos,
     usa previous para conservar sus filtros. Para una lista general ignora cualquier criterio anterior de mayor precio.
+    Interpreta preguntas en lenguaje natural, aunque no coincidan con los ejemplos. Combina filtros, períodos y
+    operaciones de los temas habilitados. Si la persona pide un cálculo, usa "calculation" con "operation":
+    COUNT para contar registros sin "measure", o SUM, AVERAGE, MINIMUM, MAXIMUM con una medida numérica disponible
+    para ese tema. Usa "groupBy" solo si se pide un desglose por una agrupación habilitada. No combines
+    "calculation" con "highestPrice". Para un producto más barato, usa MINIMUM y SALE_PRICE de productos activos.
+    Usa ACTIVE en cálculos de inventario actual, excepto si piden todos los registros o filtran por disponibilidad o estado.
+    Para «¿cuánto se cobró por día esta semana?», usa PAYMENTS con las fechas de la semana y SUM, PAYMENT_AMOUNT,
+    DAY. PAYMENT_AMOUNT usa cobros vigentes por defecto. Para consultar anulados fija state voided.
+    Para «¿cuántas unidades de este producto se entregaron?», usa ORDERS con estado delivered, el producto
+    en term y SUM de ORDER_UNITS. Para conservar los filtros previos y volver a un listado, envía "calculation": null
+    junto con "previous" y detail LIST.
     Para saber dónde recoger los productos de un pedido, usa ORDERS con detail LOCATION y su código en term.
     Para ubicar los artículos de los pedidos por preparar, usa PREPARATION con detail LOCATION.
     Para pedidos completados usa ORDERS con estado delivered. Los importes cobrados se consultan en PAYMENTS.

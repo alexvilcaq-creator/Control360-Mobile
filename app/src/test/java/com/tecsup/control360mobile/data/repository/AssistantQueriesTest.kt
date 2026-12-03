@@ -63,6 +63,9 @@ class AssistantQueriesTest {
             """{"queries":[{"topic":"INVENTORY","from":"2026-11-01"}]}""",
             """{"queries":[{"topic":"ORDERS","from":"2026-12-04"}]}""",
             """{"queries":[{"topic":"ORDERS","state":"shipped"}]}""",
+            """{"queries":[{"topic":"ORDERS","calculation":{"operation":"SUM","measure":"STOCK"}}]}""",
+            """{"queries":[{"topic":"INVENTORY","calculation":{"operation":"COUNT","groupBy":"DAY"}}]}""",
+            """{"queries":[{"topic":"PAYMENTS","calculation":{"operation":"COUNT","measure":"PAYMENT_AMOUNT"}}]}""",
         )
         invalid.forEach { input ->
             assertEquals(422, assertThrows(OperationError::class.java) { AssistantPlan.parse(input, today) }.status)
@@ -120,6 +123,68 @@ class AssistantQueriesTest {
         assertEquals(listOf(42L, 43L), assistant.read(location.queries).single().links.map { (it as AssistantLink.Shelf).id })
     }
 
+    @Test fun inventoryCalculationsCanBeGroupedOrFollowedByAFilteredList() = runBlocking {
+        val catalog = listOf(
+            product(1, "Té", 5, 2, 0, 42).copy(price = "3.50"),
+            product(2, "Café", 2, 2, 0, 43).copy(price = "12.00"),
+            product(3, "Galletas", 9, 2, 0, null).copy(category = "Abarrotes", price = "4.00"),
+            product(4, "Retirado", 30, 2, 0, null).copy(active = false),
+        )
+        val assistant = queryReader(Role.ADMIN, products = { catalog })
+        val plan = AssistantPlan.parse(
+            """{"queries":[{"topic":"INVENTORY","inventory":"ACTIVE","calculation":{"operation":"SUM","measure":"STOCK","groupBy":"CATEGORY"}}]}""",
+            today,
+        )
+        val result = assistant.read(plan.queries).single()
+        assertEquals(listOf("Abarrotes · Total de unidades disponibles: 9.", "Bebidas · Total de unidades disponibles: 7."), result.lines)
+
+        val context = AssistantContext(plan.queries)
+        val minimum = AssistantPlan.parse(
+            """{"queries":[{"topic":"INVENTORY","previous":0,"detail":"LOCATION","calculation":{"operation":"MINIMUM","measure":"SALE_PRICE"}}]}""",
+            today, context,
+        )
+        val cheapest = assistant.read(minimum.queries).single()
+        assertEquals("Mínimo del precio de venta por unidad: S/ 3.50.", cheapest.lines.first())
+        assertEquals(42L, (cheapest.links.single() as AssistantLink.Shelf).id)
+
+        val list = AssistantPlan.parse(
+            """{"queries":[{"topic":"INVENTORY","previous":0,"detail":"LIST","calculation":null}]}""",
+            today, context,
+        )
+        assertEquals(AssistantInventoryFilter.ACTIVE, list.queries.single().inventory)
+        assertEquals(3, assistant.read(list.queries).single().links.size)
+    }
+
+    @Test fun paymentCalculationsGroupByLimaDayAndExcludeVoidedAmountsByDefault() = runBlocking {
+        val assistant = queryReader(Role.SELLER, payments = { listOf(
+            payment("paid", "22.50"),
+            payment("paid", "10.10").copy(created = "2026-12-03T04:59:59Z"),
+            payment("voided", "100.00"),
+        ) })
+        val sum = AssistantCalculation(AssistantOperation.SUM, AssistantMeasure.PAYMENT_AMOUNT, AssistantGroup.DAY)
+        val query = AssistantQuery(AssistantTopic.PAYMENTS, from = today.minusDays(1), to = today, calculation = sum)
+        val result = assistant.read(listOf(query)).single()
+        assertEquals("Cobros vigentes", result.title)
+        assertEquals(listOf(
+            "2026-12-02 · Total del importe de los cobros: S/ 10.10.",
+            "2026-12-03 · Total del importe de los cobros: S/ 22.50.",
+        ), result.lines.drop(1))
+        val average = query.copy(calculation = sum.copy(operation = AssistantOperation.AVERAGE, groupBy = null))
+        assertEquals("Promedio del importe de los cobros: S/ 16.30.", assistant.read(listOf(average)).single().lines.last())
+    }
+
+    @Test fun countsOnlyMatchingProductUnitsFromTheSelectedOrders() = runBlocking {
+        val delivered = order(1, OrderStatus.DELIVERED, "2026-12-03T05:00:00Z").copy(items = listOf(
+            OrderItem(1, "BEB-001", "Té", 2, null),
+            OrderItem(2, "BEB-002", "Café", 9, null),
+        ))
+        val pending = delivered.copy(id = 2, status = OrderStatus.PENDING)
+        val assistant = queryReader(Role.SELLER, orders = { listOf(delivered, pending) })
+        val query = AssistantQuery(AssistantTopic.ORDERS, term = "BEB-001", state = "delivered",
+            calculation = AssistantCalculation(AssistantOperation.SUM, AssistantMeasure.ORDER_UNITS))
+        assertEquals(listOf("Total de unidades de los pedidos: 2."), assistant.read(listOf(query)).single().lines)
+    }
+
     @Test fun countsOrdersIncidentsAndPaymentsUsingLimaDatesAndBusinessStatuses() = runBlocking {
         val assistant = queryReader(Role.ADMIN,
             orders = { listOf(
@@ -160,6 +225,10 @@ class AssistantQueriesTest {
         val workerInventory = queryReader(Role.WAREHOUSE, products = { error("Precios no autorizados") })
         val price = AssistantQuery(AssistantTopic.INVENTORY, highestPrice = true)
         assertEquals(403, (runCatching { workerInventory.read(listOf(price)) }.exceptionOrNull() as OperationError).status)
+        val stockValue = AssistantQuery(AssistantTopic.INVENTORY,
+            calculation = AssistantCalculation(AssistantOperation.SUM, AssistantMeasure.STOCK_VALUE))
+        assertEquals(403, (runCatching { workerInventory.read(listOf(stockValue)) }.exceptionOrNull() as OperationError).status)
+        assertFalse(assistantPlanPrompt("Hola", AssistantContext(), Role.WAREHOUSE, today).contains("STOCK_VALUE"))
         assertFalse(assistantPlanPrompt("Hola", AssistantContext(), Role.SELLER, today).contains("SHIFTS"))
     }
 

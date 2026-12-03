@@ -26,9 +26,14 @@ internal class AssistantQueries(
 ) {
     suspend fun read(plan: List<AssistantQuery>): List<AssistantSection> {
         // Check every operation before starting any read, including mixed requests.
-        if (plan.any { !it.topic.allows(role) || it.highestPrice && !role.canUsePayments }) throw OperationError(
-            "Tu puesto no tiene permiso para una parte de esta consulta. Pregunta por los módulos disponibles para tu cuenta.", 403,
-        )
+        if (plan.any { !it.topic.allows(role) || it.highestPrice && !role.canUsePayments || it.calculation?.allows(role) == false }) {
+            throw OperationError(
+                "Tu puesto no tiene permiso para una parte de esta consulta. Pregunta por los módulos disponibles para tu cuenta.", 403,
+            )
+        }
+        if (plan.any { it.calculation?.supports(it.topic) == false }) {
+            throw OperationError("Ese cálculo no es compatible con los registros solicitados.", 422)
+        }
         var catalog: List<Product>? = null
         var currentOrders: List<Order>? = null
         var currentPayments: List<Payment>? = null
@@ -52,6 +57,8 @@ internal class AssistantQueries(
     private fun inventory(query: AssistantQuery, catalog: List<Product>): AssistantSection {
         val (filterTitle, products) = when (query.inventory) {
             AssistantInventoryFilter.ALL -> "Inventario actual" to catalog
+            AssistantInventoryFilter.ACTIVE -> "Productos activos" to catalog.filter(Product::active)
+            AssistantInventoryFilter.INACTIVE -> "Productos inactivos" to catalog.filterNot(Product::active)
             AssistantInventoryFilter.LOW -> "Productos en el mínimo o por debajo" to catalog.filter { it.active && it.lowStock }
             AssistantInventoryFilter.OUT -> "Productos agotados" to catalog.filter { it.active && it.stock == 0 }
             AssistantInventoryFilter.AVAILABLE -> "Productos disponibles" to catalog.filter { it.active && it.stock > 0 }
@@ -62,6 +69,20 @@ internal class AssistantQueries(
             else -> filterTitle
         }
         val filtered = products.filter { it.matches(query.term) && (!query.highestPrice || it.active) }
+        query.calculation?.let { calculation ->
+            return calculation.section(title, null, filtered.map { product ->
+                val value = when (calculation.measure) {
+                    AssistantMeasure.STOCK -> product.stock.toBigDecimal()
+                    AssistantMeasure.RESERVED -> product.heldStock?.toBigDecimal()
+                    AssistantMeasure.SALE_PRICE -> product.price.toBigDecimalOrNull()
+                    AssistantMeasure.STOCK_VALUE -> product.price.toBigDecimalOrNull()?.multiply(product.stock.toBigDecimal())
+                    else -> null
+                }
+                val location = if (query.detail == AssistantDetail.LOCATION) " · ${product.location ?: "Ubicación sin registrar"}" else ""
+                AssistantCalculationRow(value, product.category.ifBlank { "Sin categoría" },
+                    "${product.name} (${product.sku})$location", productLink(product, query.detail))
+            }, DETAIL_LIMIT)
+        }
         if (filtered.isEmpty()) return emptySection(title)
         val matches = if (query.highestPrice) highestPriced(filtered) else filtered
         if (!query.highestPrice && query.detail == AssistantDetail.SUMMARY && query.term == null &&
@@ -91,13 +112,15 @@ internal class AssistantQueries(
                 val details = if (query.detail == AssistantDetail.LOCATION) place else "$units · $held$price · $place"
                 add("${product.name} (${product.sku}) · $details${if (product.active) "" else " · Inactivo"}")
             }
-        }, visible.map { product ->
-            val id = product.locationId
-            val place = product.location
-            if (query.detail == AssistantDetail.LOCATION && id != null && place != null) {
-                AssistantLink.Shelf(id, place, "Ver ${product.name} en el mapa")
-            } else AssistantLink.Product(product.id, "Ver ${product.name}")
-        })
+        }, visible.map { productLink(it, query.detail) })
+    }
+
+    private fun productLink(product: Product, detail: AssistantDetail): AssistantLink {
+        val id = product.locationId
+        val place = product.location
+        return if (detail == AssistantDetail.LOCATION && id != null && place != null) {
+            AssistantLink.Shelf(id, place, "Ver ${product.name} en el mapa")
+        } else AssistantLink.Product(product.id, "Ver ${product.name}")
     }
 
     private fun highestPriced(products: List<Product>): List<Product> {
@@ -124,8 +147,25 @@ internal class AssistantQueries(
         }
         val period = query.period(selected) { it.created.operationDay() }
         val matching = period.records
-        if (query.detail == AssistantDetail.LOCATION) return orderPickup(query, matching, period.note)
         val title = if (role == Role.WAREHOUSE) "Mis pedidos asignados" else "Pedidos"
+        query.calculation?.let { calculation ->
+            return calculation.section(title, period.note, matching.map { order ->
+                val value = when (calculation.measure) {
+                    AssistantMeasure.ORDER_AMOUNT -> order.total.toBigDecimalOrNull()
+                    AssistantMeasure.ORDER_UNITS -> order.items.filter {
+                        query.term.matches(order.code) || query.term.matches(it.name, it.sku)
+                    }.sumOf { it.quantity.toLong() }.toBigDecimal()
+                    else -> null
+                }
+                val group = when (calculation.groupBy) {
+                    AssistantGroup.DAY -> order.created.operationDay()?.toString()
+                    AssistantGroup.STATUS -> order.status.label
+                    else -> null
+                }
+                AssistantCalculationRow(value, group, "${order.code} · ${order.status.label}", AssistantLink.Order(order.id, "Abrir ${order.code}"))
+            }, DETAIL_LIMIT)
+        }
+        if (query.detail == AssistantDetail.LOCATION) return orderPickup(query, matching, period.note)
         if (matching.isEmpty()) return emptySection(title, period.note)
         val groups = matching.groupingBy(Order::status).eachCount()
         val visible = if (query.detail != AssistantDetail.SUMMARY || query.term != null) matching.take(DETAIL_LIMIT) else emptyList()
@@ -191,11 +231,29 @@ internal class AssistantQueries(
     }
 
     private fun payments(query: AssistantQuery, payments: List<Payment>): AssistantSection {
+        val state = query.state ?: "paid".takeIf { query.calculation?.measure == AssistantMeasure.PAYMENT_AMOUNT }
         val selected = payments.filter {
-            (query.state == null || query.state == it.status) && query.term.matches(it.number, "PED-${it.orderId}")
+            (state == null || state == it.status) &&
+                query.term.matches(it.number, "PED-${it.orderId}", "PED-${it.orderId.toString().padStart(4, '0')}", it.method, it.methodLabel)
         }
         val period = query.period(selected) { it.created.operationDay() }
         val matching = period.records
+        query.calculation?.let { calculation ->
+            val title = when (state) {
+                "voided" -> "Cobros anulados"
+                "paid" -> "Cobros vigentes"
+                else -> "Cobros registrados"
+            }
+            return calculation.section(title, period.note, matching.map { payment ->
+                val group = when (calculation.groupBy) {
+                    AssistantGroup.DAY -> payment.created.operationDay()?.toString()
+                    AssistantGroup.STATUS -> payment.statusLabel
+                    AssistantGroup.PAYMENT_METHOD -> payment.methodLabel
+                    else -> null
+                }
+                AssistantCalculationRow(payment.amount.toBigDecimalOrNull(), group, "${payment.number} · ${payment.methodLabel}")
+            }, DETAIL_LIMIT)
+        }
         if (matching.isEmpty()) return emptySection("Cobros registrados", period.note)
         val active = matching.filter(Payment::isPaid)
         val paid = active.mapNotNull { it.amount.toBigDecimalOrNull() }
@@ -215,6 +273,17 @@ internal class AssistantQueries(
         }
         val period = query.period(selected) { it.created.operationDay() }
         val matching = period.records
+        query.calculation?.let { calculation ->
+            return calculation.section("Incidencias registradas", period.note, matching.map { incident ->
+                val group = when (calculation.groupBy) {
+                    AssistantGroup.DAY -> incident.created.operationDay()?.toString()
+                    AssistantGroup.STATUS -> incident.status?.label
+                    AssistantGroup.INCIDENT_TYPE -> incident.kindLabel
+                    else -> null
+                }
+                AssistantCalculationRow(group = group)
+            }, DETAIL_LIMIT)
+        }
         if (matching.isEmpty()) return emptySection("Incidencias registradas", period.note)
         return AssistantSection("Incidencias registradas", buildList {
             period.note?.let(::add)
@@ -239,6 +308,11 @@ internal class AssistantQueries(
         }
         val period = query.period(selected) { runCatching { LocalDate.parse(it.day) }.getOrNull() }
         val matching = period.records
+        query.calculation?.let { calculation ->
+            return calculation.section("Asistencia registrada", period.note, matching.map { record ->
+                AssistantCalculationRow(record.lateMinutes?.toBigDecimal(), record.day, record.day)
+            }, DETAIL_LIMIT)
+        }
         if (matching.isEmpty()) return emptySection("Asistencia registrada", period.note)
         return AssistantSection("Asistencia registrada", buildList {
             period.note?.let(::add)

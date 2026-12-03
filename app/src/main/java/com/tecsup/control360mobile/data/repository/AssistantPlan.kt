@@ -29,7 +29,7 @@ internal enum class AssistantTopic(val guidance: String) {
     val usesPeriod: Boolean get() = this in setOf(ORDERS, PREPARATION, PAYMENTS, INCIDENTS, ATTENDANCE)
 }
 
-internal enum class AssistantInventoryFilter { ALL, LOW, OUT, AVAILABLE }
+internal enum class AssistantInventoryFilter { ALL, ACTIVE, INACTIVE, LOW, OUT, AVAILABLE }
 internal enum class AssistantDetail { SUMMARY, LIST, LOCATION }
 internal enum class AssistantClarification { PRODUCT, PERIOD, TOPIC, UNSUPPORTED, PERMISSION }
 
@@ -42,6 +42,7 @@ internal data class AssistantQuery(
     val from: LocalDate? = null,
     val to: LocalDate? = null,
     val highestPrice: Boolean = false,
+    val calculation: AssistantCalculation? = null,
 )
 
 internal data class AssistantContext(
@@ -71,11 +72,20 @@ internal data class AssistantPlan(val queries: List<AssistantQuery>, val clarifi
                 val to = row.string("to")?.let(LocalDate::parse) ?: start ?: previous?.to ?: from
                 require(from == null || topic.usesPeriod && to != null && from <= to && to <= today)
                 require(to == null || from != null)
+                val calculation = if (row.has("calculation")) {
+                    row.get("calculation").takeUnless { it.isJsonNull }?.asJsonObject?.let {
+                        AssistantCalculation(
+                            operation = enumValueOf<AssistantOperation>(it.string("operation") ?: error("operation")),
+                            measure = it.string("measure")?.let { value -> enumValueOf<AssistantMeasure>(value) },
+                            groupBy = it.string("groupBy")?.let { value -> enumValueOf<AssistantGroup>(value) },
+                        ).also { value -> require(value.supports(topic)) }
+                    }
+                } else previous?.calculation
                 val highestPrice = row.get("highestPrice")?.takeUnless { it.isJsonNull }?.let {
                     require(it.asJsonPrimitive.isBoolean)
                     it.asBoolean
-                } ?: previous?.highestPrice ?: false
-                require(!highestPrice || topic == AssistantTopic.INVENTORY)
+                } ?: (calculation == null && previous?.highestPrice == true)
+                require(!highestPrice || (topic == AssistantTopic.INVENTORY && calculation == null))
                 AssistantQuery(
                     topic,
                     term = row.string("term")?.take(100)?.takeIf { it.isNotBlank() } ?: previous?.term,
@@ -87,6 +97,7 @@ internal data class AssistantPlan(val queries: List<AssistantQuery>, val clarifi
                     from = from,
                     to = to,
                     highestPrice = highestPrice,
+                    calculation = calculation,
                 )
             }.orEmpty().distinct()
             require(queries.size <= 4 && (queries.isNotEmpty()) != (clarification != null))
@@ -127,6 +138,7 @@ internal fun assistantPlanPrompt(
             "detail" to query.detail.name, "state" to query.state,
             "from" to query.from?.toString(), "to" to query.to?.toString(),
             "highestPrice" to true.takeIf { query.highestPrice },
+            "calculation" to query.calculation,
         ).filterValues { it != null }
     }
     return buildString {
@@ -134,6 +146,11 @@ internal fun assistantPlanPrompt(
         appendLine("Operaciones habilitadas para ${role.label}:")
         AssistantTopic.entries.filter { it.allows(role) }.forEach { topic ->
             appendLine("- ${topic.name}: ${topic.guidance}. Estados: ${topic.states().joinToString().ifEmpty { "ninguno" }}.")
+            topic.calculationGroups()?.let { groups ->
+                val measures = AssistantMeasure.entries.filter { it.topic == topic && it.allows(role) }
+                    .joinToString { "${it.name} (${it.label})" }.ifEmpty { "ninguna" }
+                appendLine("  Conteos disponibles. Medidas numéricas: $measures. Agrupaciones: ${groups.joinToString()}.")
+            }
         }
         if (role.canUsePayments) {
             appendLine("INVENTORY permite consultar el precio de venta. Para el mayor precio usa highestPrice: true.")
