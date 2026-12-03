@@ -55,8 +55,14 @@ class AssistantLiveTest {
                 product to shelf
             }
 
-            val assistant = hasText("IA") and hasClickAction()
-            compose.waitUntil(30_000L) { compose.onAllNodes(assistant).fetchSemanticsNodes().isNotEmpty() }
+            val assistant = if (expectedRole == Role.ADMIN) hasText("IA") and hasClickAction()
+            else hasText("Vendia IA") and hasClickAction()
+            if (expectedRole == Role.ADMIN) {
+                compose.waitUntil(30_000L) { compose.onAllNodes(assistant).fetchSemanticsNodes().isNotEmpty() }
+            } else {
+                compose.waitUntil(30_000L) { compose.onAllNodes(hasScrollToIndexAction()).fetchSemanticsNodes().isNotEmpty() }
+                compose.onNode(hasScrollToIndexAction()).performScrollToNode(assistant)
+            }
             compose.onNode(assistant).performClick()
             val send = compose.onNodeWithContentDescription("Enviar pregunta")
             compose.waitUntil(30_000L) { compose.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().any { node ->
