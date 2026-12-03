@@ -1,21 +1,14 @@
-import { applicationDefault, initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { FieldValue, getFirestore } from 'firebase-admin/firestore';
+import { adminApp } from './admin-app.mjs';
 
 const [projectId, uid, ...extra] = process.argv.slice(2);
-const authEmulator = process.env.FIREBASE_AUTH_EMULATOR_HOST;
-const firestoreEmulator = process.env.FIRESTORE_EMULATOR_HOST;
 
 async function bootstrap() {
   if (!projectId || !uid || extra.length || uid.includes('/')) {
     throw new Error('Uso: node firebase/bootstrap-admin.mjs <id-proyecto> <uid-admin>');
   }
-  if (Boolean(authEmulator) !== Boolean(firestoreEmulator) ||
-      Boolean(authEmulator) !== projectId.startsWith('demo-')) {
-    throw new Error('Para pruebas, usa ambos emuladores y un proyecto con prefijo demo-.');
-  }
-
-  const app = initializeApp(authEmulator ? { projectId } : { projectId, credential: applicationDefault() });
+  const app = adminApp(projectId);
   const db = getFirestore(app);
   const user = await getAuth(app).getUser(uid);
   if (!user.email || user.disabled) {

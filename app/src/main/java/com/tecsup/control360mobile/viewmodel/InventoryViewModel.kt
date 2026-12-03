@@ -40,7 +40,7 @@ internal class ProductViewModel(private val repository: Control360Repository, pr
         change("Movimiento registrado.") { current ->
             if (delta == 0 || reason.isBlank()) throw OperationError("Indica una cantidad y el motivo.")
             val movement = repository.adjustStock(id, delta, reason)
-            current.copy(stock = movement.balance, updated = movement.created)
+            current.copy(stock = movement.balance, updated = movement.created.ifBlank { current.updated })
         }
     }
 }

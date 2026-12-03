@@ -29,7 +29,9 @@ internal sealed interface Access {
     data object Checking : Access
     data class SignedOut(val message: String? = null, val retry: Boolean = false) : Access
     data class Active(val session: Session) : Access
-    data class FirebaseActive(val profile: FirebaseProfile) : Access
+    data class FirebaseActive(val profile: FirebaseProfile) : Access {
+        val session: Session = profile.session()
+    }
 }
 
 internal class SessionManager(
@@ -46,7 +48,11 @@ internal class SessionManager(
 
     @Volatile private var client: DjangoClient? = null
 
-    val current: Session? get() = (access.value as? Access.Active)?.session
+    val current: Session? get() = when (val state = access.value) {
+        is Access.Active -> state.session
+        is Access.FirebaseActive -> state.session
+        else -> null
+    }
 
     suspend fun restore(retry: Boolean = false): Session? = auth.withLock {
         current?.let { return@withLock it }
@@ -59,8 +65,9 @@ internal class SessionManager(
 
         try {
             if (accounts != null && firebaseUid != null) {
-                _access.value = Access.FirebaseActive(accounts.verify(firebaseUid))
-                return@withLock null
+                val active = Access.FirebaseActive(accounts.verify(firebaseUid))
+                _access.value = active
+                return@withLock active.session
             }
             val settings = preferences.settings.first()
             if (settings.server.isBlank()) {
@@ -134,6 +141,7 @@ internal class SessionManager(
             if ((_access.value as? Access.FirebaseActive)?.profile == profile) {
                 accounts.signOut()
                 _access.value = Access.SignedOut("El acceso de tu cuenta cambió. Vuelve a iniciar sesión.")
+                attempt { clearPrivateData() }
             }
         }
     }
@@ -177,6 +185,7 @@ internal class SessionManager(
         if (_access.value is Access.FirebaseActive) {
             firebase()?.signOut()
             _access.value = Access.SignedOut()
+            clearPrivateData()
             return@withLock
         }
         val remote = client
@@ -193,8 +202,12 @@ internal class SessionManager(
     suspend fun expire(session: Session) = auth.withLock {
         if (current !== session) return@withLock
         _access.value = Access.Checking
-        clearPrivateData()
-        _access.value = Access.SignedOut("Tu sesión ha finalizado. Vuelve a iniciar sesión.")
+        if (session.isFirebase) firebase()?.signOut()
+        try {
+            clearPrivateData()
+        } finally {
+            _access.value = Access.SignedOut("Tu sesión ha finalizado. Vuelve a iniciar sesión.")
+        }
     }
 
     fun check(session: Session) {
@@ -203,6 +216,7 @@ internal class SessionManager(
 
     fun client(session: Session): DjangoClient {
         check(session)
+        check(!session.isFirebase)
         return checkNotNull(client)
     }
 

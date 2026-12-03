@@ -32,7 +32,11 @@ internal class Control360Widget : GlanceAppWidget() {
         val summaries = combine(
             graph.sessions.access, graph.preferences.widgetSnapshots, graph.widgetRefresh,
         ) { access, saved, now ->
-            val session = (access as? Access.Active)?.session
+            val session = when (access) {
+                is Access.Active -> access.session
+                is Access.FirebaseActive -> access.session
+                else -> null
+            }
             val current = saved?.takeIf { it.scope == session?.scope && now - it.savedAt in 0..MAX_AGE }
             WidgetUi(current, session != null, session?.isDemo == true)
         }

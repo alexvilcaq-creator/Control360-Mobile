@@ -33,7 +33,7 @@ data class Report(
     val activeWorkers: Int,
     val statuses: Map<OrderStatus, Int>,
     val present: Int,
-    val absent: Int,
+    val absent: Int?,
     val late: Int,
     val lowStock: List<StockAlert>,
     val topProducts: List<SoldProduct>,

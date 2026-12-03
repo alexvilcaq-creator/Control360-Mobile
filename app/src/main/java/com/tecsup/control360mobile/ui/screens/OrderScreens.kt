@@ -30,12 +30,13 @@ import com.tecsup.control360mobile.viewmodel.OrdersViewModel
 @Composable
 internal fun OrdersScreen(
     viewModel: OrdersViewModel, role: Role, open: (Long) -> Unit,
-    modifier: Modifier = Modifier, create: (() -> Unit)? = null,
+    modifier: Modifier = Modifier, create: (() -> Unit)? = null, firebase: Boolean = false,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val (title, subtitle) = when (role) {
         Role.ADMIN -> "Gestión de pedidos" to "Asigna operarios y supervisa la preparación y la entrega."
-        Role.SELLER -> "Mis pedidos" to "Registra pedidos, consulta su estado y confirma las entregas."
+        Role.SELLER -> "Mis pedidos" to if (firebase) "Consulta el estado de tus pedidos y confirma las entregas."
+            else "Registra pedidos, consulta su estado y confirma las entregas."
         Role.WAREHOUSE -> "Cola de preparación" to "Acepta pedidos pendientes y prepara los que tienes asignados."
     }
     Column(modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -49,6 +50,9 @@ internal fun OrdersScreen(
         ScreenList(Modifier.weight(1f)) {
             item("header") {
                 IllustratedHeader(title, subtitle, R.drawable.art_dispatch, R.drawable.ic_orders)
+            }
+            if (firebase && role == Role.SELLER) item("checkout-status") {
+                InfoLine("La creación y cancelación con reserva de stock requieren el servicio de pedidos.", tint = Amber)
             }
             if (role == Role.WAREHOUSE) item("queue") {
                 FilterRow {

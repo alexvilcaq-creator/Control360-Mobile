@@ -81,14 +81,21 @@ private fun ProductForm(data: ProductEditorData, busy: Boolean, allowSave: Boole
 }
 
 @Composable
-internal fun FirebaseStaffScreen(model: FirebaseStaffViewModel, modifier: Modifier = Modifier) {
+internal fun FirebaseStaffScreen(
+    model: FirebaseStaffViewModel, attendance: () -> Unit, shift: (String) -> Unit, modifier: Modifier = Modifier,
+) {
     val state by model.detail.collectAsStateWithLifecycle()
     val profiles = (state.content as? Content.Ready)?.data
+    var editing by rememberSaveable { mutableStateOf<String?>(null) }
 
     ScreenList(modifier) {
         item {
             PageTitle("Gestionar cuentas", "Cuentas de Ventas y Almacén")
-            InfoLine("Crear, editar o desactivar cuentas requiere habilitar Cloud Functions.")
+            OutlinedButton(attendance) { Text("Consultar asistencias") }
+            InfoLine("Crea las cuentas en Firebase Authentication y vincula sus perfiles con el script de Vendia.")
+            state.feedback?.let { InfoLine(it, R.drawable.ic_check, Emerald) }
+            state.error?.let { InfoLine(it, R.drawable.ic_warning, Amber) }
+            if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         }
         when {
             profiles == null -> item { ContentPanel(state.content, model::refresh) { _, _ -> } }
@@ -97,9 +104,38 @@ internal fun FirebaseStaffScreen(model: FirebaseStaffViewModel, modifier: Modifi
                 Panel {
                     RowTitle(profile.name, "${profile.email} · ${profile.role.label}")
                     Tag(if (profile.active) "Activa" else "Inactiva", if (profile.active) Emerald else Mist)
+                    FilterRow {
+                        TextButton({ editing = profile.uid }, enabled = !state.busy) { Text("Editar perfil") }
+                        TextButton({ shift(profile.uid) }, enabled = !state.busy) { Text("Turno") }
+                        TextButton({ model.setActive(profile.uid, !profile.active) }, enabled = !state.busy) {
+                            Text(if (profile.active) "Desactivar acceso" else "Activar acceso")
+                        }
+                    }
                 }
             }
         }
+    }
+    profiles?.firstOrNull { it.uid == editing }?.let { profile ->
+        var name by rememberSaveable(profile.uid) { mutableStateOf(profile.name) }
+        var role by rememberSaveable(profile.uid) { mutableStateOf(profile.role) }
+        AlertDialog(
+            onDismissRequest = { editing = null },
+            title = { Text("Editar perfil") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AdminField("Nombre", name, 160) { name = it }
+                    ChoiceMenu("Rol", listOf(Role.SELLER, Role.WAREHOUSE), role.ordinal.toLong(), { it.ordinal.toLong() }, { it.label }) {
+                        if (it != null) role = it
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton({ model.edit(profile.uid, name, role); editing = null }, enabled = name.isNotBlank() && !state.busy) {
+                    Text("Guardar")
+                }
+            },
+            dismissButton = { TextButton({ editing = null }) { Text("Volver") } },
+        )
     }
 }
 
@@ -286,7 +322,7 @@ internal fun ReportsScreen(model: ReportsViewModel) {
                         SectionHeading("Asistencia")
                         DataRow("Trabajadores activos", data.activeWorkers.toString())
                         DataRow("Asistencias", data.present.toString())
-                        DataRow("Ausencias", data.absent.toString())
+                        data.absent?.let { DataRow("Ausencias", it.toString()) }
                         DataRow("Tardanzas", data.late.toString())
                     }
                 }

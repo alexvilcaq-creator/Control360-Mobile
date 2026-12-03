@@ -12,7 +12,7 @@ firebase login
 firebase deploy --only firestore:rules --project ID_DE_TU_PROYECTO
 ```
 
-Las reglas permiten que cada cuenta activa lea su perfil `personal/{uid}`. Una cuenta administradora activa puede leer el directorio. Todas las escrituras desde Android se rechazan, incluso con una sesión de administración. Una cuenta creada en Authentication adquiere acceso a Vendia solo cuando un operador autorizado registra su perfil activo.
+Las reglas permiten que cada cuenta activa lea su perfil `personal/{uid}`. Una cuenta administradora activa puede consultar el directorio y cambiar el nombre, acceso y rol operativo de Ventas o Almacén. El alta de perfiles y la asignación del rol `admin` requieren un operador autorizado. Cada colección operativa aplica permisos por rol y por propietario del registro.
 
 ## Registrar al administrador inicial
 
@@ -28,13 +28,44 @@ node firebase/bootstrap-admin.mjs ID_DE_TU_PROYECTO UID_DEL_ADMINISTRADOR
 
 El script registra el perfil `admin` y el registro de inicialización en una transacción. Ejecutarlo otra vez con el mismo UID comprueba el registro existente. El script rechaza otro UID o un perfil previamente asignado. En Android, inicia sesión con el correo y la contraseña del administrador y abre **Gestionar cuentas**.
 
-## Punto de pausa para Cloud Functions
+## Operaciones en Spark
 
-**Gestionar cuentas** consulta el directorio. Para crear, editar y desactivar vendedores y trabajadores desde Android hace falta un servicio que verifique la sesión, compruebe el perfil activo del administrador y use el Admin SDK para administrar Authentication y Firestore. Ese servicio preservará la sesión del administrador. La app seguirá sin permisos de escritura directa sobre los perfiles.
+Actualiza las reglas con `npx.cmd --yes firebase-tools deploy --only firestore:rules --project ID_DE_TU_PROYECTO` antes de usar el nuevo panel en tu entorno. Las colecciones aparecen al crear registros. En Android, abre **Inventario → Categorías y ubicaciones** para registrar las categorías y estantes reales. Luego puedes registrar productos y llevar sus existencias con ajustes que guardan el movimiento y el saldo en la misma transacción.
 
-Para desplegar **Cloud Functions for Firebase**, primero revisa **Uso y facturación → Modificar plan → Blaze** en tu proyecto. Confirma que deseas continuar con Cloud Functions y la región que quieres usar. El desarrollo local con Emulator Suite puede hacerse antes de habilitar Blaze. El alta, la edición y la desactivación desde la app quedan pendientes de esta etapa.
+Desde **Gestionar cuentas** se puede editar el perfil operativo, activar o desactivar el acceso a Vendia y configurar el turno. Las jornadas y sus horas se calculan con el horario de Lima. Una cuenta desactivada pierde autorización de Firestore.
 
-Durante la migración, abre **Usar servidor Django** en el formulario de acceso para trabajar con pedidos, inventario, asistencia, mapas y Vendia IA. Para practicar con datos separados, abre **Probar con datos de ejemplo**.
+Para vincular una cuenta nueva en Spark, créala en **Authentication → Usuarios**, copia el UID y ejecuta el script con las credenciales temporales de Google Cloud del paso anterior. Usa `seller` para Ventas o `warehouse` para Almacén.
+
+```powershell
+npm.cmd ci --prefix firebase
+$UidVendia = (Read-Host "UID de la cuenta de personal").Trim()
+$NombreVendia = (Read-Host "Nombre visible").Trim()
+node .\firebase\link-staff.mjs ID_DE_TU_PROYECTO $UidVendia seller $NombreVendia
+```
+
+Las colecciones `productos`, `categorias`, `ubicaciones` y `movimientosStock` respaldan el inventario. `clientes`, `pedidos` y `cobros` respaldan el flujo comercial. `turnos`, `solicitudesAsistencia`, `jornadas`, `incidencias` y `lecturasAvisos` respaldan personal y operaciones. Las alertas en Android se comprueban periódicamente con WorkManager y respetan el permiso de notificaciones.
+
+## Importar pedidos existentes
+
+Un operador con las credenciales temporales puede importar un archivo JSON preparado a partir de pedidos reales exportados de Django. El archivo es una lista con los campos `id`, `customerId`, `sellerUid`, `workerUid` (o `null`), `status`, `totalCents`, `createdAt`, `updatedAt`, `items` y `payment`. Las fechas usan ISO 8601 y cada partida contiene `productId` y `quantity`. Asocia antes los identificadores a clientes y productos existentes de Firestore y los UID a perfiles de Ventas y Almacén.
+
+`payment` debe ser `null` si verificaste que el pedido está sin cobrar. Para un cobro activo, incluye `id`, `cashierUid`, `method` (`cash`, `card`, `yape` o `plin`), `cashCents` para efectivo, `reference` y `createdAt`. Usa un identificador distinto para cada cobro. El script conserva el saldo de stock que registraste o migraste y evita sobrescribir pedidos ya importados. Los eventos y cobros históricos anulados de Django siguen en el respaldo.
+
+```powershell
+node .\firebase\import-orders.mjs ID_DE_TU_PROYECTO .\pedidos-reales.json
+```
+
+El vendedor puede seguir y entregar sus pedidos importados. Almacén puede aceptar los pendientes y preparar sus asignaciones. Administración puede asignar operarios, supervisar y registrar o anular cobros. Los cobros registran operaciones confirmadas por el personal.
+
+## Vendia IA con Firebase AI Logic
+
+Configura **Firebase AI Logic** con **Gemini Developer API** y comprueba que el modelo tenga cuota gratuita en tu proyecto Spark. Registra la app Android en **App Check** con Play Integrity, configura su huella de firma y habilita la aplicación de App Check para Firebase AI Logic. Después escribe `VENDIA_AI_MODEL=ID_DEL_MODELO` en el `local.properties` de Android y recompila. Sustituye el identificador por el de un modelo Gemini habilitado en tu proyecto. La app espera una verificación válida de App Check y envía cifras agregadas del rol autenticado junto con la pregunta. [Precios de Firebase AI Logic](https://firebase.google.com/docs/ai-logic/pricing) · [App Check para Firebase AI Logic](https://firebase.google.com/docs/ai-logic/app-check)
+
+## Operaciones pendientes de un servicio privilegiado
+
+El alta y los cambios de correo o contraseña de Firebase Authentication desde la app requieren el Admin SDK en un servicio autorizado. La creación y cancelación de pedidos requieren validar hasta 30 partidas, cantidades y precios, reservar o devolver el stock y confirmar una sola vez por clave de solicitud. Las reglas de Firestore tienen un límite de accesos a documentos por transacción que impide verificar el flujo atómico completo desde Android. Esas operaciones pueden desplegarse con Cloud Functions cuando se autorice Blaze. [Límites de reglas de Firestore](https://firebase.google.com/docs/firestore/security/rules-conditions#access_call_limits)
+
+Durante la migración, abre **Usar servidor Django** para las operaciones aún pendientes. Para practicar con datos separados, abre **Probar con datos de ejemplo**.
 
 ## Probar los permisos de forma local
 

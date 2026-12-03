@@ -53,8 +53,18 @@ internal class StaffViewModel(private val repository: Control360Repository) :
     }
 }
 
-internal class FirebaseStaffViewModel(accounts: FirebaseAccounts, admin: FirebaseProfile) :
-    DetailViewModel<List<FirebaseProfile>>({ Read(accounts.directory(admin)) })
+internal class FirebaseStaffViewModel(private val accounts: FirebaseAccounts, private val admin: FirebaseProfile) :
+    DetailViewModel<List<FirebaseProfile>>({ Read(accounts.directory(admin)) }) {
+    fun setActive(uid: String, active: Boolean) = change(if (active) "Acceso activado." else "Acceso desactivado.") { people ->
+        accounts.setStaffActive(admin, uid, active)
+        people.map { if (it.uid == uid) it.copy(active = active) else it }
+    }
+
+    fun edit(uid: String, name: String, role: Role) = change("Perfil actualizado.") { people ->
+        accounts.editStaff(admin, uid, name, role)
+        people.map { if (it.uid == uid) it.copy(name = name.trim(), role = role) else it }.sortedBy(FirebaseProfile::name)
+    }
+}
 
 internal class ReportsViewModel(private val repository: Control360Repository) : ViewModel() {
     private val _report = MutableStateFlow<Content<Report>>(Content.Loading)

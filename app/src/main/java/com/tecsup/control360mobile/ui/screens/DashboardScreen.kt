@@ -44,6 +44,7 @@ internal fun DashboardScreen(
     createOrder: (() -> Unit)? = null,
     staff: (() -> Unit)? = null,
     reports: (() -> Unit)? = null,
+    customers: (() -> Unit)? = null,
 ) {
     val role = session.account.role
     ScreenColumn(modifier) {
@@ -64,6 +65,9 @@ internal fun DashboardScreen(
                 WarehouseMapLink(warehouseMap)
             }
             Role.SELLER -> {
+                if (customers != null) {
+                    OutlinedButton(customers, Modifier.fillMaxWidth()) { Text("Clientes") }
+                }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     QuickAccess("Escanear producto", "Precio y disponibilidad", R.drawable.ic_scan, Sky, scanner, Modifier.weight(1f))
                     QuickAccess(stringResource(R.string.assistant_name), "Consulta tus pedidos", R.drawable.ic_ai, Emerald, assistant, Modifier.weight(1f))
@@ -94,6 +98,13 @@ internal fun DashboardScreen(
                         add(Metric("En preparación", dashboard.preparing.toString(), R.drawable.ic_work, Sky) {
                             orders(OrderStatus.PREPARING, false)
                         })
+                        if (session.isFirebase) {
+                            add(Metric("Pedidos entregados", dashboard.statuses.getOrDefault(OrderStatus.DELIVERED, 0).toString(),
+                                R.drawable.ic_check, Emerald) { orders(OrderStatus.DELIVERED, false) })
+                            dashboard.paidToday?.let {
+                                add(Metric("Cobrado hoy", money(it), R.drawable.ic_receipt, Emerald, payments))
+                            }
+                        }
                         dashboard.pendingAttendance?.let { count ->
                             add(Metric("Solicitudes pendientes", count.toString(), R.drawable.ic_attendance, Amber, attendance))
                         }

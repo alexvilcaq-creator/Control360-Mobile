@@ -15,6 +15,7 @@ import com.tecsup.control360mobile.data.repository.Access
 import com.tecsup.control360mobile.data.repository.DemoOperations
 import com.tecsup.control360mobile.data.repository.DemoStore
 import com.tecsup.control360mobile.data.repository.FirebaseAccounts
+import com.tecsup.control360mobile.data.repository.FirebaseOperations
 import com.tecsup.control360mobile.data.repository.RemoteOperations
 import com.tecsup.control360mobile.data.repository.SessionManager
 import com.tecsup.control360mobile.data.repository.attempt
@@ -64,8 +65,8 @@ internal class AppGraph(private val application: Application) {
                         refreshWidgets()
                     }
                     is Access.FirebaseActive -> {
-                        work.stopSync()
                         deviceNotifications.clear()
+                        work.startSync()
                         refreshWidgets()
                     }
                     is Access.SignedOut -> if (!access.retry) {
@@ -79,10 +80,10 @@ internal class AppGraph(private val application: Application) {
         }
     }
 
-    fun repository(session: Session): Control360Repository = if (session.isDemo) {
-        DemoOperations(demo, session, cache, sessions)
-    } else {
-        RemoteOperations(session, sessions, cache, gson)
+    fun repository(session: Session): Control360Repository = when {
+        session.isFirebase -> FirebaseOperations(checkNotNull(firebaseAccounts).database, session, sessions, cache)
+        session.isDemo -> DemoOperations(demo, session, cache, sessions)
+        else -> RemoteOperations(session, sessions, cache, gson)
     }
 
     fun widgetInstalled(): Boolean = AppWidgetManager.getInstance(application).getAppWidgetIds(

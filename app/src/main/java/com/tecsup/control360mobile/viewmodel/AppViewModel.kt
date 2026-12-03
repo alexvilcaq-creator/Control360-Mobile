@@ -44,7 +44,7 @@ internal class AppViewModel(private val graph: AppGraph) : ViewModel() {
     fun logout() = submit {
         val active = graph.sessions.current
         val path = graph.preferences.settings.first().pushPath
-        if (active != null && path.isNotEmpty()) {
+        if (active != null && !active.isFirebase && path.isNotEmpty()) {
             withTimeoutOrNull(3_000L) { attempt { graph.push.unregister(active, path) } }
         }
         graph.sessions.signOut()

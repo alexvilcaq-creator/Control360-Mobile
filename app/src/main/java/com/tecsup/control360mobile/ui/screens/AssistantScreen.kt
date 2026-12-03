@@ -29,6 +29,7 @@ internal fun AssistantScreen(
     demo: Boolean,
     configure: () -> Unit,
     modifier: Modifier = Modifier,
+    firebase: Boolean = false,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val list = rememberLazyListState()
@@ -65,9 +66,13 @@ internal fun AssistantScreen(
                 )
             } else if (state.availability?.ready == false) {
                 val detail = state.availability?.message ?: "Gemini está pendiente de configuración en el servidor."
-                StatePanel("Activa Vendia IA", detail, R.drawable.ic_ai, Sky, "Ajustes de la ruta", configure)
-                Text("En Django, publica api/v1/mobile/assistant/ y guarda CONTROL360_GEMINI_KEY como secreto del servidor.",
-                    style = MaterialTheme.typography.bodySmall, color = Mist)
+                if (firebase) {
+                    StatePanel("Vendia IA", detail, R.drawable.ic_ai, Sky)
+                } else {
+                    StatePanel("Activa Vendia IA", detail, R.drawable.ic_ai, Sky, "Ajustes de la ruta", configure)
+                    Text("En Django, publica api/v1/mobile/assistant/ y guarda CONTROL360_GEMINI_KEY como secreto del servidor.",
+                        style = MaterialTheme.typography.bodySmall, color = Mist)
+                }
                 OutlinedButton({ viewModel.check(path) }) { Text("Comprobar de nuevo") }
             } else {
                 if (state.checking) {

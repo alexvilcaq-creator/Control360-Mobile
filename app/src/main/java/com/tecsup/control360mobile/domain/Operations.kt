@@ -18,9 +18,11 @@ enum class Role(val code: String, val label: String) {
 
 data class Account(val id: Long, val username: String, val name: String, val role: Role)
 
-data class Session(val account: Account, val server: String? = null) {
-    val isDemo: Boolean get() = server == null
-    val scope: String get() = "${server ?: "demo"}#${account.id}:${account.role.code}"
+data class Session(val account: Account, val server: String? = null, val firebaseUid: String? = null) {
+    val isFirebase: Boolean get() = firebaseUid != null
+    val isDemo: Boolean get() = server == null && !isFirebase
+    val scope: String get() = if (firebaseUid != null) "firebase#${firebaseUid}:${account.role.code}"
+    else "${server ?: "demo"}#${account.id}:${account.role.code}"
 }
 
 enum class OrderStatus(val code: String, val label: String) {
@@ -78,6 +80,7 @@ data class OrderItem(
     val quantity: Int,
     val location: String?,
     val locationDetail: WarehouseLocation? = null,
+    val storageLocationId: Long? = locationDetail?.id,
 ) {
     internal val locationLabel: String? get() = locationDetail?.label ?: location?.trim()?.takeIf(String::isNotEmpty)
 }
@@ -196,6 +199,7 @@ data class AttendanceRecord(
     val clockIn: String,
     val clockOut: String?,
     val lateMinutes: Int? = null,
+    val extraMinutes: Int? = null,
 )
 
 data class Notice(

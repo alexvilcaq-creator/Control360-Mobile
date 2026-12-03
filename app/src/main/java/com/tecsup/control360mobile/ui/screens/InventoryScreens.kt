@@ -31,6 +31,7 @@ internal fun InventoryScreen(
     warehouseMap: () -> Unit,
     modifier: Modifier = Modifier,
     createProduct: (() -> Unit)? = null,
+    catalogSettings: (() -> Unit)? = null,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val categories by viewModel.categories.collectAsStateWithLifecycle()
@@ -49,6 +50,9 @@ internal fun InventoryScreen(
         }
         if (createProduct != null) item("new-product") {
             PrimaryButton("Registrar producto", createProduct, Modifier.fillMaxWidth(), icon = R.drawable.ic_inventory)
+        }
+        if (catalogSettings != null) item("catalog-settings") {
+            OutlinedButton(catalogSettings, Modifier.fillMaxWidth()) { Text("Categorías y ubicaciones") }
         }
         if (role != Role.SELLER) item("warehouse-map") { WarehouseMapLink(warehouseMap) }
         item("scan") {
@@ -155,6 +159,7 @@ internal fun ProductDetailScreen(
     onWarehouseMap: (Long) -> Unit,
     modifier: Modifier = Modifier,
     editProduct: (() -> Unit)? = null,
+    stockHistory: (() -> Unit)? = null,
 ) {
     val state by viewModel.detail.collectAsStateWithLifecycle()
     var adjust by rememberSaveable { mutableStateOf(false) }
@@ -211,6 +216,9 @@ internal fun ProductDetailScreen(
                 }
                 if (editProduct != null && cachedAt == null) {
                     OutlinedButton(editProduct, Modifier.fillMaxWidth(), enabled = !state.busy) { Text("Editar producto") }
+                }
+                if (stockHistory != null) {
+                    OutlinedButton(stockHistory, Modifier.fillMaxWidth()) { Text("Ver movimientos de stock") }
                 }
                 if (onIncident != null && cachedAt == null) {
                     OutlinedButton({ onIncident(product.id) }, Modifier.fillMaxWidth(), enabled = !state.busy) {

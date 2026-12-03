@@ -1,16 +1,403 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    function personal(uid) {
+      return get(/databases/$(database)/documents/personal/$(uid)).data;
+    }
+
+    function hasRole(roles) {
+      return request.auth != null && personal(request.auth.uid).active == true &&
+        personal(request.auth.uid).role in roles;
+    }
+
     function isActiveAdmin() {
-      let profile = get(/databases/$(database)/documents/personal/$(request.auth.uid));
-      return profile.data.active == true && profile.data.role == 'admin';
+      return hasRole(['admin']);
+    }
+
+    function isStaff() {
+      return hasRole(['admin', 'seller', 'warehouse']);
+    }
+
+    function fields(data, keys) {
+      return data.keys().hasAll(keys) && data.keys().hasOnly(keys);
+    }
+
+    function label(value, limit) {
+      return value is string && value.size() > 0 && value.size() <= limit && value.matches('.*[^\\s].*');
+    }
+
+    function numericId(id, value) {
+      return value is int && value > 0 && string(value) == id;
+    }
+
+    function stock(value) {
+      return value is int && value >= 0 && value <= 2147483647;
     }
 
     match /personal/{uid} {
       allow get: if request.auth != null &&
         ((request.auth.uid == uid && resource.data.active == true) || isActiveAdmin());
       allow list: if request.auth != null && isActiveAdmin();
-      allow write: if false;
+      allow update: if isActiveAdmin() && uid != request.auth.uid &&
+        resource.data.role in ['seller', 'warehouse'] &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['active', 'name', 'role']) &&
+        request.resource.data.active is bool && label(request.resource.data.name, 160) &&
+        request.resource.data.role in ['seller', 'warehouse'];
+      allow create, delete: if false;
+    }
+
+    match /categorias/{id} {
+      allow read: if isStaff();
+      allow create: if isActiveAdmin() && fields(request.resource.data, ['id', 'name']) &&
+        numericId(id, request.resource.data.id) && label(request.resource.data.name, 100);
+    }
+
+    match /ubicaciones/{id} {
+      allow read: if isStaff();
+      allow create: if isActiveAdmin() && fields(request.resource.data, ['id', 'zone', 'aisle', 'shelf']) &&
+        numericId(id, request.resource.data.id) && label(request.resource.data.zone, 30) &&
+        label(request.resource.data.aisle, 30) && label(request.resource.data.shelf, 30);
+    }
+
+    function validProduct(data, id) {
+      return fields(data, ['id', 'sku', 'barcode', 'name', 'description', 'categoryId',
+          'locationId', 'priceCents', 'minimum', 'active', 'updatedAt', 'photoUrl', 'stock', 'movementId']) &&
+        numericId(id, data.id) && label(data.sku, 50) && label(data.name, 160) &&
+        (data.barcode == null || label(data.barcode, 64)) &&
+        data.description is string && data.description.size() <= 4096 &&
+        data.categoryId is int && exists(/databases/$(database)/documents/categorias/$(string(data.categoryId))) &&
+        (data.locationId == null ||
+          (data.locationId is int && exists(/databases/$(database)/documents/ubicaciones/$(string(data.locationId))))) &&
+        data.priceCents is int && data.priceCents >= 0 && data.priceCents <= 999999999999 &&
+        stock(data.minimum) && data.active is bool && data.updatedAt == request.time;
+    }
+
+    function adjustment(old, updated, id) {
+      let movementPath = /databases/$(database)/documents/movimientosStock/$(updated.movementId);
+      let movement = getAfter(movementPath).data;
+      return updated.diff(old).affectedKeys().hasOnly(['stock', 'movementId', 'updatedAt']) &&
+        updated.updatedAt == request.time && stock(updated.stock) && updated.stock != old.stock &&
+        !exists(movementPath) && movement.productId == int(id) &&
+        movement.previous == old.stock && movement.balance == updated.stock;
+    }
+
+    match /productos/{id} {
+      allow get, list: if isActiveAdmin() || (isStaff() && resource.data.active == true);
+      allow create: if isActiveAdmin() && validProduct(request.resource.data, id) &&
+        request.resource.data.stock == 0 && request.resource.data.movementId == null && request.resource.data.photoUrl == null;
+      allow update: if isActiveAdmin() &&
+        ((request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'sku', 'barcode', 'name', 'description', 'categoryId', 'locationId', 'priceCents', 'minimum', 'active', 'updatedAt'
+          ]) && validProduct(request.resource.data, id)) ||
+          (request.resource.data.movementId is string && adjustment(resource.data, request.resource.data, id)));
+    }
+
+    function validMovement(data, id) {
+      let productPath = /databases/$(database)/documents/productos/$(string(data.productId));
+      let before = get(productPath).data;
+      let after = getAfter(productPath).data;
+      return fields(data, ['productId', 'previous', 'delta', 'balance', 'reason', 'actorUid', 'createdAt']) &&
+        data.productId is int && data.actorUid == request.auth.uid &&
+        data.createdAt == request.time && label(data.reason, 200) && stock(data.previous) && stock(data.balance) &&
+        data.delta is int && data.delta != 0 && data.previous + data.delta == data.balance &&
+        before.stock == data.previous && after.stock == data.balance && after.movementId == id;
+    }
+
+    match /movimientosStock/{id} {
+      allow read: if isActiveAdmin();
+      allow create: if isActiveAdmin() && validMovement(request.resource.data, id);
+    }
+
+    function canSell(data) {
+      return isActiveAdmin() || (hasRole(['seller']) && data.sellerUid == request.auth.uid);
+    }
+
+    function canReadOrder(data) {
+      return canSell(data) || (hasRole(['warehouse']) &&
+        (data.status == 'pending' || data.workerUid == request.auth.uid));
+    }
+
+    function validAssignment(data) {
+      return data.workerUid is string && personal(data.workerUid).active == true &&
+        personal(data.workerUid).role == 'warehouse' && data.worker == personal(data.workerUid).name;
+    }
+
+    function validOrderStep(before, after) {
+      let sameWorker = before.workerUid == after.workerUid && before.worker == after.worker;
+      let owner = hasRole(['warehouse']) && before.workerUid == request.auth.uid;
+      return
+        (after.status == 'accepted' && ((isActiveAdmin() && before.status in ['pending', 'accepted']) ||
+          (hasRole(['warehouse']) && before.status == 'pending' && after.workerUid == request.auth.uid)) &&
+          validAssignment(after)) ||
+        (sameWorker && (isActiveAdmin() || owner) && (
+          (before.status == 'accepted' && after.status == 'preparing' && validAssignment(after)) ||
+          (before.status == 'preparing' && after.status == 'ready'))) ||
+        (sameWorker && before.status == 'ready' && after.status == 'delivered' && canSell(before));
+    }
+
+    function validEvent(data, status) {
+      return fields(data, ['id', 'status', 'actorUid', 'actor', 'note', 'createdAt']) &&
+        data.id is int && data.id > 0 && data.status == status &&
+        data.actorUid == request.auth.uid && data.actor == personal(request.auth.uid).name &&
+        data.note is string && data.note.size() <= 200 && data.createdAt == request.time;
+    }
+
+    function orderStep(before, after, id) {
+      let event = /databases/$(database)/documents/pedidos/$(id)/eventos/$(after.eventId);
+      return after.diff(before).affectedKeys().hasOnly(['status', 'workerUid', 'worker', 'updatedAt', 'eventId']) &&
+        after.updatedAt == request.time && !exists(event) &&
+        validOrderStep(before, after) && validEvent(getAfter(event).data, after.status);
+    }
+
+    function validPayment(data, order, id) {
+      return fields(data, ['id', 'orderId', 'sellerUid', 'customer', 'cashierUid', 'cashier', 'method',
+          'amountCents', 'cashCents', 'changeCents', 'reference', 'status', 'createdAt', 'voidReason', 'voidAt', 'voidUid']) &&
+        numericId(id, data.id) && data.orderId == order.id && data.sellerUid == order.sellerUid &&
+        data.customer == order.customer && data.cashierUid == request.auth.uid && data.cashier == personal(request.auth.uid).name &&
+        data.amountCents == order.totalCents && data.amountCents is int && data.amountCents > 0 &&
+        data.method in ['cash', 'card', 'yape', 'plin'] && data.reference is string && data.reference.size() <= 200 &&
+        ((data.method == 'cash' && data.cashCents is int && data.cashCents >= data.amountCents &&
+            data.changeCents == data.cashCents - data.amountCents) ||
+          (data.method != 'cash' && data.cashCents == null && data.changeCents == null && label(data.reference, 200))) &&
+        data.status == 'paid' && data.createdAt == request.time && data.voidReason == null && data.voidAt == null && data.voidUid == null;
+    }
+
+    function voidData(before, after) {
+      return before.status == 'paid' && after.status == 'voided' && label(after.voidReason, 200) &&
+        after.voidAt == request.time && after.voidUid == request.auth.uid &&
+        after.diff(before).affectedKeys().hasOnly(['status', 'voidReason', 'voidAt', 'voidUid']);
+    }
+
+    function newPayment(before, after) {
+      let payment = /databases/$(database)/documents/cobros/$(string(after.paymentId));
+      return canSell(before) && before.status in ['pending', 'accepted', 'preparing', 'ready', 'delivered'] &&
+        before.paymentId == null && !exists(payment) && validPayment(getAfter(payment).data, before, string(after.paymentId));
+    }
+
+    function removePayment(before, after) {
+      let payment = /databases/$(database)/documents/cobros/$(string(before.paymentId));
+      return isActiveAdmin() && before.paymentId is int && after.paymentId == null &&
+        get(payment).data.orderId == before.id && voidData(get(payment).data, getAfter(payment).data);
+    }
+
+    match /pedidos/{id} {
+      allow get, list: if canReadOrder(resource.data);
+      allow update: if (request.resource.data.eventId is string &&
+          orderStep(resource.data, request.resource.data, id)) ||
+        (request.resource.data.updatedAt == request.time &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['paymentId', 'updatedAt']) &&
+          ((request.resource.data.paymentId is int && newPayment(resource.data, request.resource.data)) ||
+            (resource.data.paymentId is int && removePayment(resource.data, request.resource.data))));
+
+      match /eventos/{eventId} {
+        function parent() {
+          return /databases/$(database)/documents/pedidos/$(id);
+        }
+        allow read: if canReadOrder(get(parent()).data);
+        allow create: if isStaff() && get(parent()).data.eventId != eventId && getAfter(parent()).data.eventId == eventId &&
+          validEvent(request.resource.data, getAfter(parent()).data.status);
+      }
+    }
+
+    match /clientes/{id} {
+      allow read: if hasRole(['admin', 'seller']);
+      allow create: if hasRole(['seller']) &&
+        fields(request.resource.data, ['id', 'name', 'document', 'email', 'phone', 'sellerUid', 'createdAt']) &&
+        numericId(id, request.resource.data.id) && label(request.resource.data.name, 160) &&
+        request.resource.data.document is string && request.resource.data.document.size() <= 30 &&
+        request.resource.data.email is string && request.resource.data.email.size() <= 254 &&
+        request.resource.data.phone is string && request.resource.data.phone.size() <= 30 &&
+        request.resource.data.sellerUid == request.auth.uid && request.resource.data.createdAt == request.time;
+    }
+
+    match /cobros/{id} {
+      function orderFor(payment) {
+        return /databases/$(database)/documents/pedidos/$(string(payment.orderId));
+      }
+      allow read: if canSell(resource.data);
+      allow create: if hasRole(['admin', 'seller']) && request.resource.data.orderId is int &&
+        canSell(get(orderFor(request.resource.data)).data) &&
+        validPayment(request.resource.data, get(orderFor(request.resource.data)).data, id) &&
+        get(orderFor(request.resource.data)).data.paymentId == null &&
+        getAfter(orderFor(request.resource.data)).data.paymentId == request.resource.data.id;
+      allow update: if isActiveAdmin() && voidData(resource.data, request.resource.data) &&
+        get(orderFor(resource.data)).data.paymentId == resource.data.id &&
+        getAfter(orderFor(resource.data)).data.paymentId == null;
+    }
+
+    function ownStaff(uid) {
+      return hasRole(['seller', 'warehouse']) && request.auth.uid == uid;
+    }
+
+    function timeOfDay(value) {
+      return value is string && value.matches('([01][0-9]|2[0-3]):[0-5][0-9]');
+    }
+
+    function validShift(data) {
+      return fields(data, ['name', 'starts', 'ends', 'days', 'pendingId', 'openId']) &&
+        label(data.name, 100) && timeOfDay(data.starts) && timeOfDay(data.ends) && data.starts != data.ends &&
+        data.days is list && data.days.size() > 0 && data.days.size() <= 7 &&
+        data.days.toSet().size() == data.days.size() && data.days.toSet().hasOnly([1, 2, 3, 4, 5, 6, 7]);
+    }
+
+    function shiftPath(uid) {
+      return /databases/$(database)/documents/turnos/$(uid);
+    }
+
+    function punchPath(id) {
+      return /databases/$(database)/documents/solicitudesAsistencia/$(string(id));
+    }
+
+    function shiftPunch(uid, before, after) {
+      let punch = punchPath(after.pendingId);
+      let submitted = getAfter(punch).data;
+      return ownStaff(uid) && before.pendingId == null && after.pendingId is int && !exists(punch) &&
+        after.diff(before).affectedKeys().hasOnly(['pendingId']) &&
+        submitted.id == after.pendingId && submitted.workerUid == uid && submitted.status == 'pending';
+    }
+
+    function shiftReview(uid, before, after) {
+      let punch = punchPath(before.pendingId);
+      let reviewed = getAfter(punch).data;
+      return isActiveAdmin() && before.pendingId is int && get(punch).data.status == 'pending' &&
+        reviewed.workerUid == uid && after.pendingId == null &&
+        after.diff(before).affectedKeys().hasOnly(['pendingId', 'openId']) &&
+        ((reviewed.status == 'rejected' && after.openId == before.openId) ||
+         (reviewed.status == 'approved' &&
+           ((reviewed.kind == 'in' && before.openId == null && after.openId == before.pendingId) ||
+            (reviewed.kind == 'out' && before.openId == reviewed.openId && after.openId == null))));
+    }
+
+    match /turnos/{uid} {
+      allow get: if isActiveAdmin() || ownStaff(uid);
+      allow create: if isActiveAdmin() && personal(uid).role in ['seller', 'warehouse'] &&
+        validShift(request.resource.data) && request.resource.data.pendingId == null && request.resource.data.openId == null;
+      allow update: if (isActiveAdmin() &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'starts', 'ends', 'days']) &&
+        validShift(request.resource.data)) ||
+        (request.resource.data.pendingId is int && shiftPunch(uid, resource.data, request.resource.data)) ||
+        (resource.data.pendingId is int && shiftReview(uid, resource.data, request.resource.data));
+    }
+
+    function validPunch(data, id) {
+      let shift = get(shiftPath(request.auth.uid)).data;
+      return fields(data, ['id', 'workerUid', 'worker', 'shift', 'starts', 'ends', 'kind', 'openId', 'status',
+          'createdAt', 'reviewedAt', 'reviewer', 'note']) &&
+        numericId(id, data.id) && data.workerUid == request.auth.uid && data.worker == personal(data.workerUid).name &&
+        data.shift == shift.name && data.starts == shift.starts && data.ends == shift.ends &&
+        data.openId == shift.openId &&
+        ((data.kind == 'in' && shift.openId == null) || (data.kind == 'out' && shift.openId is int)) &&
+        shift.pendingId == null && getAfter(shiftPath(data.workerUid)).data.pendingId == data.id &&
+        data.status == 'pending' && data.createdAt == request.time &&
+        data.reviewedAt == null && data.reviewer == null && data.note == null;
+    }
+
+    function recordPath(id) {
+      return /databases/$(database)/documents/jornadas/$(string(id));
+    }
+
+    function approvedPunch(punch) {
+      return
+        (punch.kind == 'in' && !exists(recordPath(punch.id)) &&
+          getAfter(recordPath(punch.id)).data.clockIn == punch.createdAt) ||
+        (punch.kind == 'out' && get(recordPath(punch.openId)).data.clockOut == null &&
+          getAfter(recordPath(punch.openId)).data.clockOut == punch.createdAt &&
+          getAfter(recordPath(punch.openId)).data.exitId == punch.id);
+    }
+
+    match /solicitudesAsistencia/{id} {
+      allow read: if isActiveAdmin() || ownStaff(resource.data.workerUid);
+      allow create: if hasRole(['seller', 'warehouse']) && validPunch(request.resource.data, id);
+      allow update: if isActiveAdmin() && resource.data.status == 'pending' &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'reviewedAt', 'reviewer', 'note']) &&
+        request.resource.data.reviewedAt == request.time &&
+        request.resource.data.reviewer == personal(request.auth.uid).name &&
+        request.resource.data.note is string && request.resource.data.note.size() <= 200 &&
+        get(shiftPath(resource.data.workerUid)).data.pendingId == resource.data.id &&
+        getAfter(shiftPath(resource.data.workerUid)).data.pendingId == null &&
+        (request.resource.data.status == 'rejected' ||
+          (request.resource.data.status == 'approved' && approvedPunch(resource.data)));
+    }
+
+    function validEntry(data, id) {
+      let punch = getAfter(punchPath(data.id)).data;
+      return fields(data, ['id', 'workerUid', 'worker', 'shift', 'starts', 'ends', 'clockIn', 'clockOut', 'exitId']) &&
+        numericId(id, data.id) && get(punchPath(data.id)).data.status == 'pending' && punch.status == 'approved' &&
+        punch.kind == 'in' && data.workerUid == punch.workerUid && data.worker == punch.worker &&
+        data.shift == punch.shift && data.starts == punch.starts && data.ends == punch.ends &&
+        data.clockIn == punch.createdAt && data.clockOut == null && data.exitId == null &&
+        getAfter(shiftPath(data.workerUid)).data.openId == data.id;
+    }
+
+    function validExit(before, after) {
+      let path = punchPath(after.exitId);
+      let punch = getAfter(path).data;
+      return before.clockOut == null && after.exitId is int && get(path).data.status == 'pending' &&
+        punch.kind == 'out' && punch.status == 'approved' && punch.workerUid == before.workerUid &&
+        punch.openId == before.id && after.clockOut == punch.createdAt && after.clockOut >= before.clockIn &&
+        getAfter(shiftPath(before.workerUid)).data.openId == null &&
+        after.diff(before).affectedKeys().hasOnly(['clockOut', 'exitId']);
+    }
+
+    match /jornadas/{id} {
+      allow read: if isActiveAdmin() || ownStaff(resource.data.workerUid);
+      allow create: if isActiveAdmin() && validEntry(request.resource.data, id);
+      allow update: if isActiveAdmin() && validExit(resource.data, request.resource.data);
+    }
+
+    function incidentReader(data) {
+      return isActiveAdmin() || (hasRole(['warehouse']) && data.reporterUid == request.auth.uid);
+    }
+
+    function incidentProduct(data) {
+      let product = get(/databases/$(database)/documents/productos/$(string(data.productId))).data;
+      return data.productId is int && data.product == product.name && (isActiveAdmin() || product.active == true);
+    }
+
+    function validIncident(data, id) {
+      return fields(data, ['id', 'productId', 'product', 'reporterUid', 'reporter', 'kind',
+          'description', 'status', 'createdAt', 'eventId']) && numericId(id, data.id) &&
+        ((data.productId == null && data.product == null) || incidentProduct(data)) &&
+        data.reporterUid == request.auth.uid && data.reporter == personal(request.auth.uid).name &&
+        data.kind in ['damaged', 'discrepancy', 'lost', 'location', 'other'] &&
+        label(data.description, 500) && data.status == 'open' && data.createdAt == request.time && data.eventId == null;
+    }
+
+    function validIncidentEvent(event, status) {
+      return fields(event, ['status', 'reviewer', 'note', 'createdAt']) &&
+        event.status == status && event.reviewer == personal(request.auth.uid).name &&
+        event.note is string && event.note.size() <= 200 && event.createdAt == request.time;
+    }
+
+    function incidentReview(before, after, id) {
+      let event = /databases/$(database)/documents/incidencias/$(id)/eventos/$(after.eventId);
+      return after.diff(before).affectedKeys().hasOnly(['status', 'eventId']) &&
+        ((before.status == 'open' && after.status in ['review', 'resolved']) ||
+          (before.status == 'review' && after.status == 'resolved')) &&
+        !exists(event) && validIncidentEvent(getAfter(event).data, after.status);
+    }
+
+    match /incidencias/{id} {
+      allow read: if incidentReader(resource.data);
+      allow create: if hasRole(['admin', 'warehouse']) && validIncident(request.resource.data, id);
+      allow update: if isActiveAdmin() && request.resource.data.eventId is string &&
+        incidentReview(resource.data, request.resource.data, id);
+
+      match /eventos/{eventId} {
+        function incident() {
+          return /databases/$(database)/documents/incidencias/$(id);
+        }
+        allow read: if incidentReader(get(incident()).data);
+        allow create: if isActiveAdmin() && get(incident()).data.eventId != eventId &&
+          getAfter(incident()).data.eventId == eventId &&
+          validIncidentEvent(request.resource.data, getAfter(incident()).data.status);
+      }
+    }
+
+    match /lecturasAvisos/{uid}/avisos/{id} {
+      allow read: if isStaff() && request.auth.uid == uid;
+      allow create, update: if isStaff() && request.auth.uid == uid &&
+        id.matches('[0-9]+') && fields(request.resource.data, ['readAt']) && request.resource.data.readAt == request.time;
     }
   }
 }

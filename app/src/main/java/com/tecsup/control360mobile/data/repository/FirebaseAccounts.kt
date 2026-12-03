@@ -3,6 +3,8 @@ package com.tecsup.control360mobile.data.repository
 import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseException
 import com.google.firebase.FirebaseNetworkException
+import com.google.firebase.appcheck.FirebaseAppCheck
+import com.google.firebase.appcheck.playintegrity.PlayIntegrityAppCheckProviderFactory
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
 import com.google.firebase.auth.FirebaseAuthInvalidUserException
@@ -13,13 +15,18 @@ import com.google.firebase.firestore.FirebaseFirestoreSettings
 import com.google.firebase.firestore.MemoryCacheSettings
 import com.google.firebase.firestore.MetadataChanges
 import com.google.firebase.firestore.Source
+import com.tecsup.control360mobile.domain.Account
+import com.tecsup.control360mobile.BuildConfig
 import com.tecsup.control360mobile.domain.OperationError
 import com.tecsup.control360mobile.domain.Role
+import com.tecsup.control360mobile.domain.Session
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withTimeoutOrNull
+import java.nio.ByteBuffer
+import java.security.MessageDigest
 
 internal data class FirebaseProfile(
     val uid: String,
@@ -27,17 +34,30 @@ internal data class FirebaseProfile(
     val email: String,
     val role: Role,
     val active: Boolean,
-)
+) {
+    fun session() = Session(Account(firebaseAccountId(uid), email, name, role), firebaseUid = uid)
+}
+
+internal fun firebaseAccountId(uid: String): Long = ByteBuffer.wrap(
+    MessageDigest.getInstance("SHA-256").digest(uid.toByteArray(Charsets.UTF_8)),
+).long.and(Long.MAX_VALUE).coerceAtLeast(1L)
 
 internal class FirebaseAccounts(app: FirebaseApp) {
+    init {
+        if (BuildConfig.VENDIA_AI_MODEL.isNotEmpty()) {
+            FirebaseAppCheck.getInstance(app).installAppCheckProviderFactory(PlayIntegrityAppCheckProviderFactory.getInstance())
+        }
+    }
+
     private val auth = FirebaseAuth.getInstance(app)
-    private val profiles by lazy {
+    val database by lazy {
         FirebaseFirestore.getInstance(app).apply {
             firestoreSettings = FirebaseFirestoreSettings.Builder(firestoreSettings)
                 .setLocalCacheSettings(MemoryCacheSettings.newBuilder().build())
                 .build()
-        }.collection("personal")
+        }
     }
+    private val profiles get() = database.collection("personal")
 
     val uid: String? get() = auth.currentUser?.uid
 
@@ -73,12 +93,32 @@ internal class FirebaseAccounts(app: FirebaseApp) {
         accounts.sortedBy(FirebaseProfile::name)
     }
 
+    suspend fun setStaffActive(admin: FirebaseProfile, target: String, active: Boolean) =
+        updateStaff(admin, target, mapOf("active" to active))
+
+    suspend fun editStaff(admin: FirebaseProfile, target: String, name: String, role: Role) {
+        if (role == Role.ADMIN || name.isBlank()) throw OperationError("Elige Ventas o Almacén y escribe un nombre.", 422)
+        updateStaff(admin, target, mapOf("name" to name.trim(), "role" to role.code))
+    }
+
+    private suspend fun updateStaff(admin: FirebaseProfile, target: String, changes: Map<String, Any>) = query {
+        if (uid != admin.uid || admin.role != Role.ADMIN || uid == target) throw inactive()
+        database.runTransaction { transaction ->
+            val reference = profiles.document(target)
+            val profile = transaction.get(reference).profile()
+            if (profile.role == Role.ADMIN) throw inactive()
+            transaction.update(reference, changes)
+        }.await()
+        Unit
+    }
+
     fun revocations(profile: FirebaseProfile): Flow<Unit> = callbackFlow {
         val listener = profiles.document(profile.uid).addSnapshotListener(MetadataChanges.INCLUDE) { snapshot, error ->
             val denied = error?.code == FirebaseFirestoreException.Code.PERMISSION_DENIED ||
                 error?.code == FirebaseFirestoreException.Code.UNAUTHENTICATED
             val changed = snapshot != null && !snapshot.metadata.isFromCache &&
-                (!snapshot.exists() || snapshot.get("active") != true || snapshot.get("role") != profile.role.code)
+                (!snapshot.exists() || snapshot.get("active") != true || snapshot.get("role") != profile.role.code ||
+                    snapshot.getString("name").orEmpty().ifBlank { snapshot.getString("email").orEmpty() } != profile.name)
             if (denied || changed) trySend(Unit)
         }
         awaitClose { listener.remove() }

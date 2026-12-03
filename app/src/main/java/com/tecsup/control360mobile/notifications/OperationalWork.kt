@@ -66,15 +66,26 @@ class Control360SyncWorker(context: Context, parameters: WorkerParameters) : Cor
             return@withLock Result.success()
         }
         val outcome = attempt {
-            val account = graph.sessions.client(session).me()
-            if (account.id != session.account.id || account.role != session.account.role) {
+            val currentRole = if (session.isFirebase) {
+                try {
+                    checkNotNull(graph.firebaseAccounts).verify(checkNotNull(session.firebaseUid)).role
+                } catch (error: OperationError) {
+                    if (error.status !in setOf(401, 403)) throw error
+                    graph.sessions.expire(session)
+                    return@attempt
+                }
+            } else {
+                val account = graph.sessions.client(session).me()
+                account.role.takeIf { account.id == session.account.id }
+            }
+            if (currentRole != session.account.role) {
                 graph.sessions.expire(session)
                 return@attempt
             }
             if (shouldAlert) {
                 notifyNew(session)
                 val path = graph.preferences.settings.first().pushPath
-                if (path.isNotEmpty()) attempt { graph.push.register(session, path) }
+                if (!session.isFirebase && path.isNotEmpty()) attempt { graph.push.register(session, path) }
             }
             if (hasWidget) graph.publishSummary(session, graph.repository(session).dashboard())
         }
@@ -91,6 +102,21 @@ class Control360SyncWorker(context: Context, parameters: WorkerParameters) : Cor
     private suspend fun notifyNew(session: Session) {
         val repository = graph.repository(session)
         val cursor = graph.preferences.lastNotice(session.scope)
+        if (session.isFirebase) {
+            val entries = repository.notices(1).items.mapNotNull { notice ->
+                runCatching { java.time.Instant.parse(notice.created).toEpochMilli() }.getOrNull()?.let { it to notice }
+            }
+            val latest = entries.maxOfOrNull { it.first } ?: return
+            graph.sessions.privateData(session) {
+                if (graph.alertsEnabled()) {
+                    if (cursor != null) {
+                        graph.deviceNotifications.changes(entries.filter { it.first > cursor && it.second.readAt == null }.map { it.second })
+                    }
+                    graph.preferences.advanceNotices(session.scope, latest)
+                }
+            }
+            return
+        }
         val updates = mutableListOf<Notice>()
         var latest = cursor ?: 0L
         var page = 1

@@ -1,13 +1,15 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { execFile } from 'node:child_process';
-import { readFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { test } from 'node:test';
 import { deleteApp, initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
-import { getFirestore } from 'firebase-admin/firestore';
+import { getFirestore, Timestamp } from 'firebase-admin/firestore';
 
 const projectId = 'demo-vendia';
 const authHost = process.env.FIREBASE_AUTH_EMULATOR_HOST;
@@ -18,9 +20,48 @@ assert.match(firestoreHost ?? '', local, 'Configura FIRESTORE_EMULATOR_HOST para
 
 const run = promisify(execFile);
 const bootstrapPath = fileURLToPath(new URL('./bootstrap-admin.mjs', import.meta.url));
-const firestoreUrl = `http://${firestoreHost}/v1/projects/${projectId}/databases/(default)/documents`;
+const staffPath = fileURLToPath(new URL('./link-staff.mjs', import.meta.url));
+const importPath = fileURLToPath(new URL('./import-orders.mjs', import.meta.url));
+const prefix = `projects/${projectId}/databases/(default)/documents`;
+const firestoreUrl = `http://${firestoreHost}/v1/${prefix}`;
 
-test('Auth y reglas de Firestore aplican los permisos de personal', async () => {
+function value(data) {
+  if (data === null) return { nullValue: null };
+  if (data instanceof Timestamp) return { timestampValue: data.toDate().toISOString() };
+  if (Array.isArray(data)) return { arrayValue: { values: data.map(value) } };
+  if (typeof data === 'object') return { mapValue: { fields: documentFields(data) } };
+  if (typeof data === 'number') return { integerValue: String(data) };
+  if (typeof data === 'boolean') return { booleanValue: data };
+  return { stringValue: data };
+}
+
+function documentFields(data) {
+  return Object.fromEntries(Object.entries(data).map(([key, entry]) => [key, value(entry)]));
+}
+
+function write(path, data, { merge = false, time = [] } = {}) {
+  return {
+    update: { name: `${prefix}/${path}`, fields: documentFields(data) },
+    ...(merge && { updateMask: { fieldPaths: Object.keys(data) } }),
+    updateTransforms: time.map((fieldPath) => ({ fieldPath, setToServerValue: 'REQUEST_TIME' })),
+  };
+}
+
+async function firestore(user, suffix, input, expected) {
+  const response = await fetch(firestoreUrl + suffix, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${user.idToken}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+  const result = await response.json();
+  assert.equal(response.status, expected, JSON.stringify(result));
+  return result;
+}
+
+const time = (field) => ({ time: [field] });
+const merge = (field) => ({ merge: true, time: field ? [field] : [] });
+
+test('Firebase aplica permisos y transacciones de operaciones para los tres roles', async () => {
   const rules = await readFile(new URL('../firestore.rules', import.meta.url), 'utf8');
   const upload = await fetch(`http://${firestoreHost}/emulator/v1/projects/${projectId}:securityRules`, {
     method: 'PUT',
@@ -34,6 +75,8 @@ test('Auth y reglas de Firestore aplican los permisos de personal', async () => 
   const db = getFirestore(app);
   const personal = db.collection('personal');
   const users = [];
+  const documents = [];
+  const temp = await mkdtemp(join(tmpdir(), 'vendia-rules-'));
   const bootstrapRecord = db.doc('_vendia/bootstrap');
 
   async function signInAs(name) {
@@ -51,7 +94,7 @@ test('Auth y reglas de Firestore aplican los permisos de personal', async () => 
     assert.equal(response.status, 200);
     const { idToken } = await response.json();
     assert.ok(idToken);
-    return { uid: user.uid, idToken, email };
+    return { uid: user.uid, idToken, email, name };
   }
 
   async function check(user, path, expected, method = 'GET', fields) {
@@ -67,6 +110,11 @@ test('Auth y reglas de Firestore aplican los permisos de personal', async () => 
   }
 
   const bootstrap = (uid) => run(process.execPath, [bootstrapPath, projectId, uid]);
+  const commit = (user, expected, ...writes) => firestore(user, ':commit', { writes }, expected);
+  const doc = (path) => {
+    documents.push(db.doc(path));
+    return path;
+  };
   try {
     const admin = await signInAs('administrador');
     const seller = await signInAs('vendedor');
@@ -80,8 +128,10 @@ test('Auth y reglas de Firestore aplican los permisos de personal', async () => 
     assert.match((await bootstrap(admin.uid)).stdout, /ya estaba registrado/);
     await assert.rejects(bootstrap(unknown.uid), /ya fue registrada/);
     for (const [user, role] of [[seller, 'seller'], [worker, 'warehouse']]) {
-      await personal.doc(user.uid).set({ name: role, role, email: user.email, active: true });
+      assert.match((await run(process.execPath, [staffPath, projectId, user.uid, role, user.name])).stdout, /personal vinculada/);
     }
+    await assert.rejects(run(process.execPath, [staffPath, projectId, unknown.uid, 'admin', unknown.name]), /Uso:/);
+    await assert.rejects(run(process.execPath, [staffPath, projectId, admin.uid, 'seller', admin.name]), /perfil asignado/);
 
     await check(null, adminPath, 403);
     await check(unknown, `/personal/${unknown.uid}`, 403);
@@ -102,8 +152,177 @@ test('Auth y reglas de Firestore aplican los permisos de personal', async () => 
     await check(admin, workerPath, 403, 'PATCH', adminRole);
     await check(admin, sellerPath, 403, 'DELETE');
 
-    await personal.doc(seller.uid).update({ active: false });
+    const category = doc('categorias/101');
+    const location = doc('ubicaciones/102');
+    const product = doc('productos/103');
+    const movement = doc('movimientosStock/prueba');
+    const categoryData = { id: 101, name: 'Categoría de prueba' };
+    await commit(seller, 403, write(category, categoryData));
+    await commit(admin, 200, write(category, categoryData), write(location, { id: 102, zone: 'A', aisle: '01', shelf: 'E1' }));
+    const productData = {
+      id: 103, sku: 'PRUEBA-103', name: 'Producto de prueba', description: '', barcode: null,
+      categoryId: 101, locationId: 102, priceCents: 1250, minimum: 3, active: true,
+      photoUrl: null, stock: 0, movementId: null,
+    };
+    await commit(admin, 403, write(product, { ...productData, stock: 50 }, time('updatedAt')));
+    await commit(admin, 200, write(product, productData, time('updatedAt')));
+    await check(seller, `/${product}`, 200);
+    await check(worker, `/${location}`, 200);
+    await commit(seller, 403, write(product, { priceCents: 1 }, merge('updatedAt')));
+    await commit(admin, 403, write(product, { stock: 8 }, merge('updatedAt')));
+    const stockWrites = [
+      write(product, { stock: 8, movementId: 'prueba' }, merge('updatedAt')),
+      write(movement, { productId: 103, previous: 0, delta: 8, balance: 8, reason: 'Conteo', actorUid: admin.uid }, time('createdAt')),
+    ];
+    await commit(worker, 403, ...stockWrites);
+    await commit(admin, 200, ...stockWrites);
+    await commit(admin, 403, ...stockWrites);
+    assert.equal((await db.doc(product).get()).get('stock'), 8);
+    await check(worker, `/${movement}`, 403);
+    await commit(admin, 200, write(product, { active: false }, merge('updatedAt')));
+    await check(seller, `/${product}`, 403);
+    await commit(admin, 200, write(product, { active: true }, merge('updatedAt')));
+
+    const customer = doc('clientes/104');
+    const customerData = {
+      id: 104, name: 'Cliente registrado', document: '12345678',
+      email: '', phone: '', sellerUid: seller.uid,
+    };
+    await commit(seller, 200, write(customer, customerData, time('createdAt')));
+    await check(worker, `/${customer}`, 403);
+    const order = doc('pedidos/105');
+    const timestamp = Timestamp.now();
+    const orderData = {
+      id: 105, sellerUid: seller.uid, seller: seller.name, customer: customerData.name, customerId: 104,
+      workerUid: null, worker: null, status: 'pending', totalCents: 2500,
+      items: [{ productId: 103, name: productData.name, sku: productData.sku, quantity: 2, locationId: 102 }],
+      eventId: null, paymentId: null, createdAt: timestamp, updatedAt: timestamp,
+    };
+    await commit(seller, 403, write(order, orderData));
+    const source = join(temp, 'orders.json');
+    const importedOrder = {
+      id: 105, sellerUid: seller.uid, customerId: 104, workerUid: null, status: 'pending', totalCents: 2500,
+      items: [{ productId: 103, quantity: 2 }],
+      createdAt: timestamp.toDate().toISOString(), updatedAt: timestamp.toDate().toISOString(), payment: null,
+    };
+    await writeFile(source, JSON.stringify([importedOrder]));
+    const importOrders = () => run(process.execPath, [importPath, projectId, source]);
+    assert.match((await importOrders()).stdout, /importados: 1/);
+    assert.match((await importOrders()).stdout, /Ya registrados: 1/);
+    await check(seller, `/${order}`, 200);
+    await check(worker, `/${order}`, 200);
+    await check(unknown, `/${order}`, 403);
+    const warehouseQuery = {
+      structuredQuery: {
+        from: [{ collectionId: 'pedidos' }],
+        where: { compositeFilter: { op: 'OR', filters: [
+          { fieldFilter: { field: { fieldPath: 'status' }, op: 'EQUAL', value: value('pending') } },
+          { fieldFilter: { field: { fieldPath: 'workerUid' }, op: 'EQUAL', value: value(worker.uid) } },
+        ] } },
+      },
+    };
+    assert.equal((await firestore(worker, ':runQuery', warehouseQuery, 200))[0].document.name, `${prefix}/${order}`);
+
+    const orderStep = (next, key, actor, assignment = {}) => [
+      write(order, { status: next, eventId: key, ...assignment }, merge('updatedAt')),
+      write(doc(`${order}/eventos/${key}`), { id: 106, status: next, actorUid: actor.uid, actor: actor.name, note: '' }, time('createdAt')),
+    ];
+    await commit(worker, 403, write(order, { status: 'ready' }, merge('updatedAt')));
+    const takeOrder = orderStep('accepted', 'accept', worker, { workerUid: worker.uid, worker: worker.name });
+    await commit(seller, 403, ...takeOrder);
+    await commit(worker, 200, ...takeOrder);
+    await commit(worker, 200, ...orderStep('preparing', 'prepare', worker));
+    await commit(worker, 200, ...orderStep('ready', 'ready', worker));
+    await commit(seller, 200, ...orderStep('delivered', 'deliver', seller));
+    assert.equal((await db.doc(order).get()).get('status'), 'delivered');
+
+    const payment = doc('cobros/107');
+    const receiptData = {
+      id: 107, orderId: 105, sellerUid: seller.uid, customer: customerData.name,
+      cashierUid: seller.uid, cashier: seller.name, method: 'cash', amountCents: 2500, cashCents: 3000,
+      changeCents: 500, reference: '', status: 'paid', voidReason: null, voidAt: null, voidUid: null,
+    };
+    const attach = write(order, { paymentId: 107 }, merge('updatedAt'));
+    await commit(seller, 403, write(payment, { ...receiptData, amountCents: 1 }, time('createdAt')), attach);
+    await commit(seller, 403, write(payment, receiptData, time('createdAt')));
+    await commit(seller, 200, write(payment, receiptData, time('createdAt')), attach);
+    await commit(seller, 403, write(payment, receiptData, time('createdAt')), attach);
+    await check(worker, `/${payment}`, 403);
+    const voidWrites = [
+      write(payment, { status: 'voided', voidReason: 'Error de registro', voidUid: admin.uid }, merge('voidAt')),
+      write(order, { paymentId: null }, merge('updatedAt')),
+    ];
+    await commit(seller, 403, ...voidWrites);
+    await commit(admin, 200, ...voidWrites);
+    const paidOrder = doc('pedidos/115');
+    const importedPayment = doc('cobros/116');
+    await writeFile(source, JSON.stringify([{
+      ...importedOrder, id: 115, status: 'delivered',
+      payment: { id: 116, cashierUid: seller.uid, method: 'cash', cashCents: 3000, reference: '', createdAt: importedOrder.createdAt },
+    }]));
+    assert.match((await importOrders()).stdout, /importados: 1/);
+    assert.equal((await db.doc(paidOrder).get()).get('paymentId'), 116);
+    assert.equal((await db.doc(importedPayment).get()).get('changeCents'), 500);
+
+    const shift = doc(`turnos/${worker.uid}`);
+    const shiftData = { name: 'Turno prueba', starts: '08:00', ends: '17:00', days: [1, 2, 3, 4, 5], pendingId: null, openId: null };
+    await commit(worker, 403, write(shift, shiftData));
+    await commit(admin, 200, write(shift, shiftData));
+    const entry = doc('solicitudesAsistencia/108');
+    const request = (id, kind, openId) => ({
+      id, workerUid: worker.uid, worker: worker.name, shift: shiftData.name, starts: shiftData.starts,
+      ends: shiftData.ends, kind, openId, status: 'pending', reviewedAt: null, reviewer: null, note: null,
+    });
+    const punch = write(entry, request(108, 'in', null), time('createdAt'));
+    await commit(worker, 403, punch);
+    await commit(worker, 200, punch, write(shift, { pendingId: 108 }, merge()));
+    await check(seller, `/${entry}`, 403);
+    const entryTime = (await db.doc(entry).get()).get('createdAt');
+    const record = doc('jornadas/108');
+    const review = { status: 'approved', reviewer: admin.name, note: '' };
+    const approveEntry = [
+      write(entry, review, merge('reviewedAt')),
+      write(shift, { pendingId: null, openId: 108 }, merge()),
+      write(record, {
+        id: 108, workerUid: worker.uid, worker: worker.name, shift: shiftData.name, starts: shiftData.starts,
+        ends: shiftData.ends, clockIn: entryTime, clockOut: null, exitId: null,
+      }),
+    ];
+    await commit(worker, 403, ...approveEntry);
+    await commit(admin, 403, ...approveEntry.slice(0, 2));
+    await commit(admin, 200, ...approveEntry);
+    const exit = doc('solicitudesAsistencia/109');
+    await commit(worker, 200, write(exit, request(109, 'out', 108), time('createdAt')), write(shift, { pendingId: 109 }, merge()));
+    const exitTime = (await db.doc(exit).get()).get('createdAt');
+    await commit(admin, 200, write(exit, review, merge('reviewedAt')), write(shift, { pendingId: null, openId: null }, merge()),
+      write(record, { clockOut: exitTime, exitId: 109 }, merge()));
+    await check(worker, `/${record}`, 200);
+    await check(seller, `/${record}`, 403);
+
+    const incident = doc('incidencias/110');
+    const incidentData = {
+      id: 110, productId: 103, product: productData.name, reporterUid: worker.uid, reporter: worker.name,
+      kind: 'damaged', description: 'Envase dañado', status: 'open', eventId: null,
+    };
+    await commit(seller, 403, write(incident, incidentData, time('createdAt')));
+    await commit(worker, 200, write(incident, incidentData, time('createdAt')));
+    const resolve = doc(`${incident}/eventos/resuelto`);
+    await commit(admin, 200, write(incident, { status: 'resolved', eventId: 'resuelto' }, merge()),
+      write(resolve, { status: 'resolved', reviewer: admin.name, note: '' }, time('createdAt')));
+    await check(seller, `/${incident}`, 403);
+    const read = doc(`lecturasAvisos/${worker.uid}/avisos/111`);
+    await commit(seller, 403, write(read, {}, time('readAt')));
+    await commit(worker, 200, write(read, {}, time('readAt')));
+
+    await commit(seller, 403, write(sellerPath.slice(1), { active: false }, merge()));
+    await commit(admin, 403, write(adminPath.slice(1), { name: 'Otro nombre' }, merge()));
+    await commit(worker, 403, write(workerPath.slice(1), { role: 'seller' }, merge()));
+    await commit(admin, 200, write(workerPath.slice(1), { role: 'seller', name: 'Almacén renovado' }, merge()));
+    await check(worker, `/${record}`, 200);
+    await check(worker, `/${incident}`, 403);
+    await commit(admin, 200, write(sellerPath.slice(1), { active: false }, merge()));
     await check(seller, sellerPath, 403);
+    await check(seller, `/${product}`, 403);
     await check(admin, sellerPath, 200);
     await personal.doc(admin.uid).update({ active: false });
     await check(admin, '/personal', 403);
@@ -113,6 +332,8 @@ test('Auth y reglas de Firestore aplican los permisos de personal', async () => 
     const record = await bootstrapRecord.get();
     if (users.includes(record.get('uid'))) await bootstrapRecord.delete();
     await Promise.all(users.map((uid) => personal.doc(uid).delete()));
+    await Promise.all(documents.map((reference) => reference.delete()));
+    await rm(temp, { recursive: true, force: true });
     if (users.length) await auth.deleteUsers(users);
     await deleteApp(app);
   }

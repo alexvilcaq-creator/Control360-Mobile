@@ -11,14 +11,17 @@ if (file("google-services.json").isFile) {
     apply(plugin = "com.google.gms.google-services")
 }
 
-val mapsKeyFromLocalProperties =
+val localProperties =
     providers.fileContents(rootProject.layout.projectDirectory.file("local.properties")).asText
         .orElse("")
-        .map { text -> Properties().apply { load(text.reader()) }.getProperty("CONTROL360_MAPS_API_KEY").orEmpty() }
+        .map { text -> Properties().apply { load(text.reader()) } }
 val mapsKey = providers.gradleProperty("CONTROL360_MAPS_API_KEY")
     .orElse(providers.environmentVariable("CONTROL360_MAPS_API_KEY"))
-    .orElse(mapsKeyFromLocalProperties)
+    .orElse(localProperties.map { it.getProperty("CONTROL360_MAPS_API_KEY").orEmpty() })
     .get().trim()
+val aiModel = providers.gradleProperty("VENDIA_AI_MODEL")
+    .orElse(localProperties.map { it.getProperty("VENDIA_AI_MODEL").orEmpty() })
+    .get().trim().takeIf { it.matches(Regex("gemini-[a-z0-9.-]+")) }.orEmpty()
 
 android {
     namespace = "com.tecsup.control360mobile"
@@ -34,6 +37,7 @@ android {
         versionName = "1.2"
         manifestPlaceholders["control360MapsKey"] = mapsKey
         buildConfigField("boolean", "MAPS_CONFIGURED", mapsKey.isNotBlank().toString())
+        buildConfigField("String", "VENDIA_AI_MODEL", "\"$aiModel\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -68,6 +72,8 @@ dependencies {
     implementation(libs.androidx.work.runtime)
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.auth)
+    implementation(libs.firebase.ai)
+    implementation(libs.firebase.appcheck.playintegrity)
     implementation(libs.firebase.firestore)
     implementation(libs.firebase.messaging)
     implementation(libs.androidx.navigation.compose)

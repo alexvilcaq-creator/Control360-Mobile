@@ -8,7 +8,7 @@ Aplicación Android para supervisar pedidos, ubicar productos, consultar existen
 2. Instala **Android SDK Platform 37.0** y **Android SDK Build-Tools 36.0.0** en SDK Manager.
 3. Selecciona **JDK 25** como Gradle JDK y sincroniza. El proyecto usa el wrapper de **Gradle 9.5.0**.
 4. Selecciona la configuración **app**. Ejecuta en Android **API 26 o superior**. Si usas un teléfono, activa la depuración USB y autoriza tu equipo.
-5. En **Iniciar sesión**, escribe el correo y la contraseña de tu cuenta Firebase. Durante la migración, elige **Usar servidor Django** y **Configurar servidor** para abrir los módulos de la tienda con tu cuenta anterior. Para practicar, elige **Probar con datos de ejemplo** y selecciona un perfil.
+5. En **Iniciar sesión**, escribe el correo y la contraseña de tu cuenta Firebase para abrir el panel de tu rol. Para las operaciones pendientes de migración, accede con tu cuenta anterior mediante **Usar servidor Django**. Para practicar, elige **Probar con datos de ejemplo** y selecciona un perfil.
 
 Configura Authentication y Firestore siguiendo la [guía de migración a Firebase](docs/firebase.md). El modo demostración funciona sin servidor. Puedes crear un pedido ficticio en Ventas y prepararlo al cambiar a Almacén. Los datos de ejemplo se mantienen en memoria mientras el proceso sigue activo. Usa el [código de ejemplo](docs/evidencias/codigo-demo.png) para probar el lector desde otro dispositivo o escribe el SKU `ABA-001`.
 
@@ -17,17 +17,17 @@ Configura Authentication y Firestore siguiendo la [guía de migración a Firebas
 | Módulo | Comportamiento |
 | --- | --- |
 | Acceso | Correo y contraseña con Firebase Authentication y verificación del perfil en Firestore. Acceso a Django y modo demostración disponibles durante la migración. |
-| Cuentas Firebase | Directorio de Ventas y Almacén para administradores. Las operaciones de escritura quedan pendientes de Cloud Functions. |
+| Cuentas Firebase | Directorio de Ventas y Almacén, edición de perfiles, activación de acceso y turnos. El alta en Authentication se realiza desde Firebase Console. |
 | Inicio | Métricas de pedidos e inventario, tendencia de siete días, actividad y accesos con filtros. |
-| Pedidos | Búsqueda por código, cliente o SKU, filtros, ficha, productos, historial y transiciones autorizadas por el servidor. |
+| Pedidos | Búsqueda, historial, asignación, preparación y entrega de pedidos importados a Firestore. La creación y cancelación con stock siguen en Django durante la migración. |
 | Inventario | Fotos con Coil, alertas por stock bajo, ficha con zona, pasillo y estante, escáner y ajuste de existencias para administración. |
 | Mapa de ubicaciones | Tiendas, sucursales y almacenes guardados en el dispositivo. Incluye marcadores en Maps Compose y la acción **Cómo llegar**. |
 | Mapa del almacén | Plano interno con estantes seleccionables, zoom y búsqueda por nombre o SKU. Usa las ubicaciones registradas y el stock del catálogo de Django. |
 | Asistencia | Estado del turno, solicitudes de entrada y salida, historial de jornadas y aprobación o rechazo por administración. |
-| Avisos | Bandeja de Django, lectura individual o total, sincronización diferida y recordatorios opcionales de pausa. |
+| Avisos | Bandeja operativa, lectura sincronizada, comprobaciones de Firestore en segundo plano y recordatorios opcionales de pausa. |
 | Perfil | Cuenta, consultas recientes, permisos de avisos y configuración de servicios. |
 | Widget | Resumen de pedidos pendientes y alertas con acceso a la app. Muestra un estado de acceso o sin datos cuando corresponde. |
-| Vendia IA | Chat con Gemini mediante una extensión de Django. Usa datos autorizados por el rol y muestra el estado de configuración cuando falta la extensión. |
+| Vendia IA | Chat con Gemini mediante Firebase AI Logic y App Check, con cifras autorizadas por el rol. La ruta anterior usa la extensión Django. |
 
 ## Tecnologías y arquitectura
 

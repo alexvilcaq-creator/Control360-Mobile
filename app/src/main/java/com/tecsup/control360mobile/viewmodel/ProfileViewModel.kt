@@ -42,7 +42,7 @@ internal class ProfileViewModel(private val graph: AppGraph, private val session
             graph.work.syncNow()
         } else {
             val path = graph.preferences.settings.first().pushPath
-            withTimeoutOrNull(3_000L) { attempt { graph.push.unregister(session, path) } }
+            if (!session.isFirebase) withTimeoutOrNull(3_000L) { attempt { graph.push.unregister(session, path) } }
             graph.deviceNotifications.clear()
         }
     }

@@ -1,7 +1,6 @@
 package com.tecsup.control360mobile.navigation
 
 import android.net.Uri
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -19,8 +18,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.ViewModelStore
-import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.createSavedStateHandle
@@ -38,7 +35,7 @@ import com.tecsup.control360mobile.R
 import com.tecsup.control360mobile.data.local.Settings
 import com.tecsup.control360mobile.data.local.WorkSiteGeocoder
 import com.tecsup.control360mobile.data.repository.Access
-import com.tecsup.control360mobile.data.repository.FirebaseProfile
+import com.tecsup.control360mobile.data.repository.FirebaseOperations
 import com.tecsup.control360mobile.domain.Control360Repository
 import com.tecsup.control360mobile.domain.OrderStatus
 import com.tecsup.control360mobile.domain.RecentKind
@@ -59,6 +56,10 @@ private object Route {
     const val NEW_PRODUCT = "new-product"
     const val EDIT_PRODUCT = "edit-product/{id}"
     const val STAFF = "staff"
+    const val STAFF_SHIFT = "staff/shift/{uid}"
+    const val CATALOG_SETTINGS = "catalog-settings"
+    const val STOCK_HISTORY = "stock-history/{id}"
+    const val CUSTOMERS = "customers"
     const val REPORTS = "reports"
     const val INVENTORY = "inventory"
     const val ATTENDANCE = "attendance"
@@ -82,6 +83,8 @@ private object Route {
     fun order(id: Long) = "order/$id"
     fun editProduct(id: Long) = "edit-product/$id"
     fun product(id: Long) = "product/$id"
+    fun stockHistory(id: Long) = "stock-history/$id"
+    fun shift(uid: String) = "staff/shift/${Uri.encode(uid)}"
     fun orders(status: OrderStatus) = "orders?status=${status.code}"
     fun inventoryAlerts() = "inventory?low=true"
     fun incidents(productId: Long) = "incidents?product=$productId"
@@ -127,7 +130,8 @@ internal fun Control360App(graph: AppGraph, openInbox: Boolean, consumeInbox: ()
             OperationsNavigation(graph, state.session, settings, model::logout, openInbox, consumeInbox)
         }
         is Access.FirebaseActive -> key(state.profile) {
-            FirebaseNavigation(graph, state.profile, form, model::logout)
+            LaunchedEffect(state.profile) { graph.sessions.watchFirebase(state.profile) }
+            OperationsNavigation(graph, state.session, settings, model::logout, openInbox, consumeInbox)
         }
     }
 }
@@ -186,42 +190,6 @@ private fun PublicNavigation(access: Access.SignedOut, settings: Settings, form:
 }
 
 @Composable
-private fun FirebaseNavigation(graph: AppGraph, profile: FirebaseProfile, form: FormStatus, logout: () -> Unit) {
-    var showStaff by rememberSaveable { mutableStateOf(false) }
-    val staff = showStaff && profile.role == Role.ADMIN
-    LaunchedEffect(profile) { graph.sessions.watchFirebase(profile) }
-    BackHandler(staff) { showStaff = false }
-    Scaffold(
-        containerColor = Navy,
-        topBar = { if (staff) Header("Personal", onBack = { showStaff = false }) },
-    ) { padding ->
-        if (staff) {
-            val accounts = checkNotNull(graph.firebaseAccounts)
-            val owner = remember(profile.uid) {
-                object : ViewModelStoreOwner {
-                    override val viewModelStore = ViewModelStore()
-                }
-            }
-            DisposableEffect(owner) { onDispose { owner.viewModelStore.clear() } }
-            val model: FirebaseStaffViewModel = viewModel(viewModelStoreOwner = owner) {
-                FirebaseStaffViewModel(accounts, profile)
-            }
-            FirebaseStaffScreen(model, Modifier.padding(padding))
-        } else {
-            ScreenColumn(Modifier.padding(padding)) {
-                VendiaLogo()
-                PageTitle(profile.role.label, profile.name)
-                if (profile.role == Role.ADMIN) {
-                    PrimaryButton("Gestionar cuentas", { showStaff = true }, Modifier.fillMaxWidth(), icon = R.drawable.ic_person)
-                }
-                InfoLine("Durante la migración, abre Usar servidor Django en el inicio de sesión para entrar a los módulos de la tienda.")
-                OutlinedButton(logout, enabled = !form.busy) { Text("Cerrar sesión") }
-            }
-        }
-    }
-}
-
-@Composable
 private fun OperationsNavigation(
     graph: AppGraph,
     session: Session,
@@ -232,6 +200,7 @@ private fun OperationsNavigation(
 ) {
     val nav = rememberNavController()
     val repository = remember(session) { graph.repository(session) }
+    val firebase = repository as? FirebaseOperations
     val role = session.account.role
     val tabs = remember(session) { session.tabs() }
     val entry by nav.currentBackStackEntryAsState()
@@ -243,7 +212,7 @@ private fun OperationsNavigation(
     }
     val primary = tabs.find { it.route == tabRoute }
     val openMap: () -> Unit = { nav.navigate(Route.WORK_SITES) { launchSingleTop = true } }
-    val createOrder: (() -> Unit)? = if (role.canCreateOrders) {
+    val createOrder: (() -> Unit)? = if (role.canCreateOrders && firebase == null) {
         { nav.navigate(Route.NEW_ORDER) { launchSingleTop = true } }
     } else null
 
@@ -265,6 +234,10 @@ private fun OperationsNavigation(
                         Route.NEW_ORDER -> "Pedidos"
                         Route.NEW_PRODUCT, Route.EDIT_PRODUCT -> "Inventario"
                         Route.STAFF -> "Personal"
+                        Route.STAFF_SHIFT -> "Turno"
+                        Route.CATALOG_SETTINGS -> "Categorías y ubicaciones"
+                        Route.STOCK_HISTORY -> "Movimientos de stock"
+                        Route.CUSTOMERS -> "Clientes"
                         Route.REPORTS -> "Reportes"
                         Route.ORDER -> "Detalle del pedido"
                         Route.PRODUCT -> "Ficha del producto"
@@ -313,12 +286,13 @@ private fun OperationsNavigation(
                     createOrder = createOrder,
                     staff = ({ nav.navigate(Route.STAFF) }).takeIf { role == Role.ADMIN },
                     reports = ({ nav.navigate(Route.REPORTS) }).takeIf { !session.isDemo && role == Role.ADMIN },
+                    customers = ({ nav.navigate(Route.CUSTOMERS) }).takeIf { firebase != null && role == Role.SELLER },
                 )
             }
-            orderLists(repository, role, createOrder) { nav.navigate(Route.order(it)) }
+            orderLists(repository, role, createOrder, firebase != null) { nav.navigate(Route.order(it)) }
             composable(Route.NEW_ORDER) {
                 // Older versions saved this destination in the administrator's back stack.
-                if (!role.canCreateOrders) {
+                if (createOrder == null) {
                     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { nav.popBackStack() }
                     return@composable
                 }
@@ -337,6 +311,11 @@ private fun OperationsNavigation(
                         R.drawable.ic_person,
                     )
                     OutlinedButton({ nav.navigate(Route.ATTENDANCE) }) { Text("Consultar asistencias de ejemplo") }
+                } else if (firebase != null) {
+                    val access = graph.sessions.access.value as? Access.FirebaseActive ?: return@composable
+                    val accounts = checkNotNull(graph.firebaseAccounts)
+                    val state: FirebaseStaffViewModel = viewModel { FirebaseStaffViewModel(accounts, access.profile) }
+                    FirebaseStaffScreen(state, attendance = { nav.navigate(Route.ATTENDANCE) }, shift = { nav.navigate(Route.shift(it)) })
                 } else {
                     val state: StaffViewModel = viewModel { StaffViewModel(repository) }
                     StaffScreen(state) { nav.navigate(Route.ATTENDANCE) }
@@ -346,6 +325,22 @@ private fun OperationsNavigation(
                 composable(Route.REPORTS) {
                     val state: ReportsViewModel = viewModel { ReportsViewModel(repository) }
                     ReportsScreen(state)
+                }
+                if (firebase != null) {
+                    composable(Route.CATALOG_SETTINGS) {
+                        val model: FirebaseCatalogViewModel = viewModel { FirebaseCatalogViewModel(firebase.catalog) }
+                        FirebaseCatalogScreen(model)
+                    }
+                    composable(Route.STOCK_HISTORY, listOf(navArgument("id") { type = NavType.LongType })) {
+                        val id = checkNotNull(it.arguments).getLong("id")
+                        val model: FirebaseMovementsViewModel = viewModel { FirebaseMovementsViewModel(firebase.catalog, id) }
+                        FirebaseMovementsScreen(model)
+                    }
+                    composable(Route.STAFF_SHIFT, listOf(navArgument("uid") { type = NavType.StringType })) {
+                        val uid = checkNotNull(it.arguments?.getString("uid"))
+                        val model: FirebaseShiftViewModel = viewModel { FirebaseShiftViewModel(firebase.attendance, uid) }
+                        FirebaseShiftScreen(model)
+                    }
                 }
                 composable(Route.NEW_PRODUCT) {
                     val state: ProductEditorViewModel = viewModel { ProductEditorViewModel(repository, null) }
@@ -359,11 +354,15 @@ private fun OperationsNavigation(
                     ProductEditorScreen(state) { nav.popBackStack() }
                 }
             }
+            if (firebase != null && role == Role.SELLER) composable(Route.CUSTOMERS) {
+                val model: FirebaseCustomersViewModel = viewModel { FirebaseCustomersViewModel(firebase) }
+                FirebaseCustomersScreen(model)
+            }
             composable(Route.ORDER, arguments = listOf(navArgument("id") { type = NavType.LongType })) {
                 val id = checkNotNull(it.arguments).getLong("id")
                 val state: OrderViewModel = viewModel { OrderViewModel(repository, id, role) }
                 OrderDetailScreen(state, locateItem = { item ->
-                    nav.navigate(Route.warehouseMap(item.locationDetail?.id, item.locationLabel))
+                    nav.navigate(Route.warehouseMap(item.storageLocationId, item.locationLabel))
                 })
             }
             if (role.canUsePayments) composable(Route.PAYMENTS) {
@@ -384,6 +383,7 @@ private fun OperationsNavigation(
                     scanner = { nav.navigate(Route.SCANNER) },
                     warehouseMap = openMap,
                     createProduct = ({ nav.navigate(Route.NEW_PRODUCT) }).takeIf { role == Role.ADMIN && !session.isDemo },
+                    catalogSettings = ({ nav.navigate(Route.CATALOG_SETTINGS) }).takeIf { role == Role.ADMIN && firebase != null },
                 )
             }
             composable(Route.PRODUCT, arguments = listOf(navArgument("id") { type = NavType.LongType })) {
@@ -395,6 +395,7 @@ private fun OperationsNavigation(
                     if (role.canUseIncidents) ({ product -> nav.navigate(Route.incidents(product)) }) else null,
                     onWarehouseMap = { location -> nav.navigate(Route.warehouseMap(location)) },
                     editProduct = ({ nav.navigate(Route.editProduct(id)) }).takeIf { role == Role.ADMIN && !session.isDemo },
+                    stockHistory = ({ nav.navigate(Route.stockHistory(id)) }).takeIf { role == Role.ADMIN && firebase != null },
                 )
             }
             composable(Route.SCANNER) {
@@ -420,7 +421,8 @@ private fun OperationsNavigation(
             }
             composable(Route.ASSISTANT) {
                 val state: AssistantViewModel = viewModel { AssistantViewModel(repository) }
-                AssistantScreen(state, settings.assistantPath, session.isDemo, { nav.navigate(Route.SETTINGS) })
+                AssistantScreen(state, settings.assistantPath, session.isDemo, { nav.navigate(Route.SETTINGS) },
+                    firebase = firebase != null)
             }
             composable(Route.INBOX) {
                 val state: NoticesViewModel = viewModel { NoticesViewModel(repository) }
@@ -490,13 +492,13 @@ private fun NavGraphBuilder.locationMaps(
 }
 
 private fun NavGraphBuilder.orderLists(
-    repository: Control360Repository, role: Role, create: (() -> Unit)?, open: (Long) -> Unit,
+    repository: Control360Repository, role: Role, create: (() -> Unit)?, firebase: Boolean, open: (Long) -> Unit,
 ) {
     @Composable
     fun OrderList(status: OrderStatus? = null, assigned: Boolean = false) {
         val state: OrdersViewModel = viewModel { OrdersViewModel(repository, status, assigned) }
         LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { state.resume() }
-        OrdersScreen(state, role, open, create = create)
+        OrdersScreen(state, role, open, create = create, firebase = firebase)
     }
     composable(
         Route.ORDER_LIST,

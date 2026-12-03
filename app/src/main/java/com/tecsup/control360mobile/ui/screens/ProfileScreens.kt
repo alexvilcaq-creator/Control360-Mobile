@@ -50,6 +50,8 @@ internal fun ProfileScreen(
         }
         if (session.isDemo) {
             InfoLine("Sesión de demostración", R.drawable.ic_person)
+        } else if (session.isFirebase) {
+            InfoLine("Cuenta conectada a Firebase", R.drawable.ic_cloud)
         } else {
             InfoLine(session.server.orEmpty(), R.drawable.ic_cloud)
         }
@@ -163,6 +165,9 @@ internal fun SettingsScreen(
             }
             if (session.isDemo) {
                 Text("Disponible con una sesión real.", color = Mist, style = MaterialTheme.typography.bodySmall)
+            } else if (session.isFirebase) {
+                Text("Android comprueba las novedades de Firestore en segundo plano.", color = Mist,
+                    style = MaterialTheme.typography.bodySmall)
             } else {
                 TextButton({ showFirebase = !showFirebase }) { Text(if (showFirebase) "Ocultar Firebase" else "Configurar Firebase") }
                 AnimatedVisibility(showFirebase) {
@@ -215,7 +220,7 @@ internal fun SettingsScreen(
             }
         }
 
-        if (!session.isDemo) {
+        if (!session.isDemo && !session.isFirebase) {
             Panel {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     IconTile(R.drawable.ic_ai, Emerald)
