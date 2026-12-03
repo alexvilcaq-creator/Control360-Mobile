@@ -1,6 +1,7 @@
 package com.tecsup.control360mobile.data.repository
 
 import com.google.firebase.FirebaseNetworkException
+import com.google.firebase.FirebaseTooManyRequestsException
 import com.google.firebase.ai.FirebaseAI
 import com.google.firebase.ai.type.*
 import com.google.firebase.appcheck.FirebaseAppCheck
@@ -12,6 +13,8 @@ import com.tecsup.control360mobile.domain.AssistantAvailability
 import com.tecsup.control360mobile.domain.AssistantSection
 import com.tecsup.control360mobile.domain.OperationError
 import com.tecsup.control360mobile.domain.Role
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
@@ -23,23 +26,20 @@ internal class FirebaseAssistant(private val store: FirebaseStore, private val q
 
     suspend fun availability(): AssistantAvailability {
         if (modelName.isEmpty()) return AssistantAvailability(false,
-            "Configura VENDIA_AI_MODEL y habilita Firebase AI Logic con Gemini Developer API.")
+            "Esta versión no tiene un modelo Gemini configurado. Instala una compilación con VENDIA_AI_MODEL.")
         return store.access {
             checkProfile()
-            val token = attempt {
-                withTimeoutOrNull(15_000L) { FirebaseAppCheck.getInstance(app).getAppCheckToken(false).await() }
-            }.getOrNull()
-            if (token?.token.isNullOrBlank()) {
-                val provider = if (vendiaUsesDebugAppCheck) "el token de depuración de este emulador" else "Play Integrity y la firma de esta app"
-                AssistantAvailability(false, "App Check no pudo verificar esta instalación. Revisa $provider en Firebase Console.")
-            } else AssistantAvailability(true)
+            requireAppCheck()
+            // Verifies the configured backend and model without sending business data or generating content.
+            requestGemini(15_000L) { it.generativeModel(modelName).countTokens("Vendia") }
+            AssistantAvailability(true)
         }
     }
 
     suspend fun ask(question: String, context: AssistantContext): AssistantTurn = store.access {
         if (modelName.isEmpty()) throw OperationError("Configura Firebase AI Logic para usar Vendia IA.", 503)
-        val available = availability()
-        if (!available.ready) throw OperationError(available.message ?: "App Check debe verificar la instalación.", 403)
+        checkProfile()
+        requireAppCheck()
         val sanitized = question.forGemini()
         val today = LocalDate.now(vendiaZone)
         val plan = AssistantPlan.parse(
@@ -59,6 +59,14 @@ internal class FirebaseAssistant(private val store: FirebaseStore, private val q
         val answer = present(sanitized, plan.queries, sections)
         checkProfile()
         AssistantTurn(answer, AssistantContext(plan.queries))
+    }
+
+    private suspend fun requireAppCheck() {
+        val token = attempt {
+            withTimeoutOrNull(15_000L) { FirebaseAppCheck.getInstance(app).getAppCheckToken(false).await() }
+        }.getOrElse { throw it.asAppCheckError(vendiaUsesDebugAppCheck) }
+        if (token == null) throw OperationError("App Check tardó en verificar el dispositivo. Comprueba tu conexión y vuelve a intentar.", 408)
+        if (token.token.isBlank()) throw appCheckRejected(vendiaUsesDebugAppCheck)
     }
 
     private suspend fun checkProfile() {
@@ -85,54 +93,78 @@ internal class FirebaseAssistant(private val store: FirebaseStore, private val q
     }
 
     private suspend fun generate(instructions: String, prompt: String, schema: Schema): String {
-        val generated = try {
-            withTimeoutOrNull(35_000L) {
-                FirebaseAI.getInstance(app, GenerativeBackend.googleAI(), useLimitedUseAppCheckTokens = true)
-                    .generativeModel(
-                        modelName,
-                        systemInstruction = content { text(instructions) },
-                        generationConfig = generationConfig {
-                            responseMimeType = "application/json"
-                            responseSchema = schema
-                        },
-                    )
-                    .generateContent(prompt)
-                    .text
-            }
-        } catch (error: QuotaExceededException) {
-            throw OperationError("Gemini alcanzó un límite de uso. Espera antes de volver a intentar o revisa la cuota del modelo.", 429, error)
-        } catch (error: FirebaseNetworkException) {
-            throw OperationError("Comprueba tu conexión para consultar Gemini.", 503, error)
-        } catch (error: IOException) {
-            throw OperationError("Se interrumpió la conexión con Gemini. Vuelve a intentarlo.", 503, error)
-        } catch (error: RequestTimeoutException) {
-            throw OperationError("Gemini tardó en responder. Vuelve a intentarlo.", 408, error)
-        } catch (error: PromptBlockedException) {
-            throw OperationError("Gemini no pudo procesar esa pregunta. Reformúlala con datos de la operación.", 422, error)
-        } catch (error: PermissionMissingException) {
-            throw OperationError("Firebase AI Logic rechazó la solicitud. Revisa el acceso del proyecto y App Check.", 403, error)
-        } catch (error: APINotConfiguredException) {
-            throw OperationError("Habilita Firebase AI Logic con Gemini Developer API en Firebase Console.", 503, error)
-        } catch (error: FirebaseAIException) {
-            throw error.asAssistantError()
+        val response = requestGemini { backend ->
+            backend.generativeModel(
+                modelName,
+                systemInstruction = content { text(instructions) },
+                generationConfig = generationConfig {
+                    responseMimeType = "application/json"
+                    responseSchema = schema
+                },
+            ).generateContent(prompt)
         }
-        return generated?.trim()?.takeIf { it.isNotEmpty() }
-            ?: throw OperationError("Gemini no respondió a tiempo o su respuesta llegó vacía.", 408)
+        return response.text?.trim()?.takeIf { it.isNotEmpty() }
+            ?: throw OperationError("Gemini devolvió una respuesta vacía. Vuelve a intentarlo.", 503)
+    }
+
+    private suspend fun <T : Any> requestGemini(
+        timeoutMillis: Long = 35_000L, request: suspend (FirebaseAI) -> T,
+    ): T = try {
+        withTimeoutOrNull(timeoutMillis) {
+            request(FirebaseAI.getInstance(app, GenerativeBackend.googleAI(), useLimitedUseAppCheckTokens = true))
+        } ?: throw OperationError("Gemini tardó en responder. Vuelve a intentarlo.", 408)
+    } catch (error: QuotaExceededException) {
+        throw OperationError("Gemini alcanzó un límite de uso. Espera antes de volver a intentar o revisa la cuota del modelo.", 429, error)
+    } catch (error: FirebaseNetworkException) {
+        throw OperationError("Comprueba tu conexión para consultar Gemini.", 503, error)
+    } catch (error: IOException) {
+        throw OperationError("Se interrumpió la conexión con Gemini. Vuelve a intentarlo.", 503, error)
+    } catch (error: RequestTimeoutException) {
+        throw OperationError("Gemini tardó en responder. Vuelve a intentarlo.", 408, error)
+    } catch (error: PromptBlockedException) {
+        throw OperationError("Gemini no pudo procesar esa pregunta. Reformúlala con datos de la operación.", 422, error)
+    } catch (error: PermissionMissingException) {
+        throw OperationError("Firebase AI Logic rechazó la solicitud. Revisa el acceso del proyecto y App Check.", 403, error)
+    } catch (error: APINotConfiguredException) {
+        throw OperationError("Habilita Firebase AI Logic con Gemini Developer API en Firebase Console.", 503, error)
+    } catch (error: FirebaseAIException) {
+        currentCoroutineContext().ensureActive()
+        throw error.asAssistantError()
     }
 }
+
+internal fun Throwable.asAppCheckError(debugProvider: Boolean): OperationError = when {
+    isAssistantNetworkError() -> OperationError("Sin conexión con App Check. Comprueba tu acceso a internet.", 503, this)
+    this is FirebaseTooManyRequestsException -> OperationError("App Check limitó los intentos. Espera antes de volver a comprobar.", 429, this)
+    else -> appCheckRejected(debugProvider, this)
+}
+
+private fun appCheckRejected(debugProvider: Boolean, cause: Throwable? = null): OperationError {
+    val message = if (debugProvider) {
+        "App Check no verificó el emulador. Registra su token de depuración en Firebase Console."
+    } else {
+        "App Check no verificó esta instalación. Revisa Play Integrity y la huella SHA-256 del APK en Firebase Console. Si se exige reconocimiento de Google Play, instala Vendia desde Play."
+    }
+    return OperationError(message, 403, cause)
+}
+
+private fun Throwable.isAssistantNetworkError(): Boolean =
+    generateSequence(this) { it.cause }.any { it is IOException || it is FirebaseNetworkException }
 
 private fun FirebaseAIException.asAssistantError(): OperationError {
     val detail = message.orEmpty()
     val (hint, status) = when {
-        generateSequence(cause) { it.cause }.any { it is IOException || it is FirebaseNetworkException } ->
+        isAssistantNetworkError() ->
             "Comprueba tu conexión para consultar Gemini." to 503
         this is ServerException && listOf("RESOURCE_EXHAUSTED", "rate limit", "too many requests", "quota").any {
             detail.contains(it, ignoreCase = true)
         } -> "Gemini alcanzó un límite de uso. Espera antes de volver a intentar o revisa la cuota del modelo." to 429
         listOf("app check", "appcheck", "app attest").any { detail.contains(it, ignoreCase = true) } ->
             "Firebase AI Logic rechazó la verificación de App Check. Revisa el proveedor de esta instalación." to 403
-        this is ServiceDisabledException -> "Habilita Firebase AI Logic con Gemini Developer API en Firebase Console." to 503
-        this is ServerException -> "Revisa que el modelo configurado exista y esté habilitado en Firebase AI Logic." to 503
+        this is ServiceDisabledException || this is InvalidAPIKeyException ->
+            "Revisa que Firebase AI Logic con Gemini Developer API esté habilitado para este proyecto." to 503
+        this is ServerException && listOf("not found", "not supported", "NOT_FOUND").any { detail.contains(it, ignoreCase = true) } ->
+            "El modelo Gemini configurado no está disponible en Firebase AI Logic para este proyecto." to 503
         else -> "Vendia no pudo recibir una respuesta de Gemini. Revisa la conexión y Firebase AI Logic." to 503
     }
     return OperationError(hint, status, this)

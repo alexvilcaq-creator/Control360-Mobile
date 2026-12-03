@@ -27,7 +27,6 @@ internal data class ChatUi(
     val missing: Boolean = false,
     val checking: Boolean = true,
     val availability: AssistantAvailability? = null,
-    val checkError: String? = null,
     val canRetry: Boolean = false,
 )
 
@@ -39,15 +38,16 @@ internal class AssistantViewModel(private val repository: Control360Repository) 
     private var context = AssistantContext()
 
     fun check(path: String) {
-        checkJob?.cancel()
+        if (checkJob?.isActive == true || _state.value.waiting) return
         _state.update {
-            it.copy(checking = true, checkError = null, availability = null, missing = false,
+            it.copy(checking = true, missing = false,
                 error = it.error.takeUnless { _ -> it.missing })
         }
         checkJob = viewModelScope.launch {
             val result = attempt { repository.assistantAvailability(path) }
+            val availability = result.getOrElse { AssistantAvailability(false, it.toUiMessage()) }
             _state.update {
-                it.copy(checking = false, availability = result.getOrNull(), checkError = result.exceptionOrNull()?.toUiMessage())
+                it.copy(checking = false, availability = availability)
             }
         }
     }

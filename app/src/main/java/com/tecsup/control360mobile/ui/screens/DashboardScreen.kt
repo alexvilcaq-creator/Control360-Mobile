@@ -51,10 +51,12 @@ internal fun DashboardScreen(
         if (createOrder != null) {
             PrimaryButton("Añadir pedido", createOrder, Modifier.fillMaxWidth(), icon = R.drawable.ic_orders)
         }
+        if (role == Role.ADMIN && staff != null) {
+            PrimaryButton("Gestionar cuentas", staff, Modifier.fillMaxWidth(), icon = R.drawable.ic_person)
+        }
         DashboardHero(role)
         when (role) {
             Role.ADMIN -> {
-                if (staff != null) PrimaryButton("Gestionar cuentas", staff, Modifier.fillMaxWidth(), icon = R.drawable.ic_person)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     QuickAccess("Historial de cobros", "Consulta y anula pagos", R.drawable.ic_receipt, Sky, payments, Modifier.weight(1f))
                     QuickAccess("Revisar incidencias", "Reportes de inventario", R.drawable.ic_warning, Amber, incidents, Modifier.weight(1f))

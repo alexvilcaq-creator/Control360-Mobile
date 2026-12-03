@@ -36,8 +36,8 @@ android {
         applicationId = "com.tecsup.control360mobile"
         minSdk = 26
         targetSdk = 37
-        versionCode = 3
-        versionName = "1.2"
+        versionCode = 4
+        versionName = "1.2.1"
         manifestPlaceholders["control360MapsKey"] = mapsKey
         buildConfigField("boolean", "MAPS_CONFIGURED", mapsKey.isNotBlank().toString())
         buildConfigField("String", "VENDIA_AI_MODEL", "\"$aiModel\"")

@@ -35,6 +35,7 @@ import com.tecsup.control360mobile.data.local.Settings
 import com.tecsup.control360mobile.data.local.WorkSiteGeocoder
 import com.tecsup.control360mobile.data.repository.Access
 import com.tecsup.control360mobile.data.repository.FirebaseOperations
+import com.tecsup.control360mobile.data.repository.FirebaseProfile
 import com.tecsup.control360mobile.domain.AssistantLink
 import com.tecsup.control360mobile.domain.Control360Repository
 import com.tecsup.control360mobile.domain.OrderStatus
@@ -103,7 +104,7 @@ private enum class MainTab(val route: String, val label: String, val icon: Int) 
     ORDERS(Route.ORDERS, "Pedidos", R.drawable.ic_orders),
     INVENTORY(Route.INVENTORY, "Inventario", R.drawable.ic_inventory),
     ASSISTANT(Route.ASSISTANT, "IA", R.drawable.ic_ai),
-    STAFF(Route.STAFF, "Personal", R.drawable.ic_person),
+    STAFF(Route.STAFF, "Cuentas", R.drawable.ic_person),
     SALES(Route.ORDERS, "Ventas", R.drawable.ic_orders),
     PAYMENTS(Route.PAYMENTS, "Cobros", R.drawable.ic_receipt),
     CATALOG(Route.INVENTORY, "Catálogo", R.drawable.ic_inventory),
@@ -134,7 +135,7 @@ internal fun Control360App(graph: AppGraph, openInbox: Boolean, consumeInbox: ()
         }
         is Access.FirebaseActive -> key(state.profile) {
             LaunchedEffect(state.profile) { graph.sessions.watchFirebase(state.profile) }
-            OperationsNavigation(graph, state.session, settings, model::logout, openInbox, consumeInbox)
+            OperationsNavigation(graph, state.session, settings, model::logout, openInbox, consumeInbox, state.profile)
         }
     }
 }
@@ -201,6 +202,7 @@ private fun OperationsNavigation(
     logout: () -> Unit,
     openInbox: Boolean,
     consumeInbox: () -> Unit,
+    firebaseProfile: FirebaseProfile? = null,
 ) {
     val nav = rememberNavController()
     val repository = remember(session) { graph.repository(session) }
@@ -289,7 +291,7 @@ private fun OperationsNavigation(
                     payments = { if (role.canUsePayments) nav.main(Route.PAYMENTS) },
                     incidents = { if (role.canUseIncidents) nav.main(Route.INCIDENTS) },
                     createOrder = createOrder,
-                    staff = ({ nav.navigate(Route.STAFF) }).takeIf { role == Role.ADMIN },
+                    staff = ({ nav.main(Route.STAFF) }).takeIf { role == Role.ADMIN },
                     reports = ({ nav.navigate(Route.REPORTS) }).takeIf { !session.isDemo && role == Role.ADMIN },
                     customers = ({ nav.navigate(Route.CUSTOMERS) }).takeIf { firebase != null && role == Role.SELLER },
                 )
@@ -321,10 +323,9 @@ private fun OperationsNavigation(
                         R.drawable.ic_person,
                     )
                     OutlinedButton({ nav.navigate(Route.ATTENDANCE) }) { Text("Consultar asistencias de ejemplo") }
-                } else if (firebase != null) {
-                    val access = graph.sessions.access.value as? Access.FirebaseActive ?: return@composable
+                } else if (firebase != null && firebaseProfile != null) {
                     val accounts = checkNotNull(graph.firebaseAccounts)
-                    val state: FirebaseStaffViewModel = viewModel { FirebaseStaffViewModel(accounts, access.profile, firebase.attendance) }
+                    val state: FirebaseStaffViewModel = viewModel { FirebaseStaffViewModel(accounts, firebaseProfile, firebase.attendance) }
                     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { state.refresh() }
                     FirebaseStaffScreen(state, attendance = { nav.navigate(Route.ATTENDANCE) }, shift = { nav.navigate(Route.shift(it)) })
                 } else {

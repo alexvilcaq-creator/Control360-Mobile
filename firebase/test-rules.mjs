@@ -118,6 +118,7 @@ test('Firebase aplica permisos y transacciones de operaciones para los tres role
   };
   async function verifyAttendance(admin, seller, worker) {
     const limaDay = new Date(Date.now() - 5 * 60 * 60 * 1000).getUTCDay() || 7;
+    const recordsByWorker = new Map();
     await check(admin, '/turnos', 200);
     await check(worker, '/turnos', 403);
     for (const [staff, other, id] of [[worker, seller, 108], [seller, worker, 5108]]) {
@@ -151,6 +152,7 @@ test('Firebase aplica permisos y transacciones de operaciones para los tres role
       await commit(staff, 403, ...duplicate('in', null));
       const entryTime = (await db.doc(entry).get()).get('createdAt');
       const record = doc(`jornadas/${id}`);
+      recordsByWorker.set(staff.uid, record);
       const review = { status: 'approved', reviewer: admin.name, note: '' };
       const approveEntry = [
         write(entry, review, merge('reviewedAt')),
@@ -174,6 +176,7 @@ test('Firebase aplica permisos y transacciones de operaciones para los tres role
         write(shift, { pendingId: null, openId: null, lastEntryAt: entryTime }, merge()),
         write(record, { clockOut: exitTime, exitId: id + 1 }, merge()));
       await check(staff, `/${record}`, 200);
+      await check(admin, `/${record}`, 200);
       await check(other, `/${record}`, 403);
       const saved = await db.doc(record).get();
       assert.ok(saved.get('clockIn').isEqual(entryTime));
@@ -181,6 +184,7 @@ test('Firebase aplica permisos y transacciones de operaciones para los tres role
       await commit(staff, 403, ...duplicate('out', id));
       await commit(staff, 403, ...duplicate('in', null));
     }
+    return recordsByWorker;
   }
   try {
     const admin = await signInAs('administrador');
@@ -366,7 +370,7 @@ test('Firebase aplica permisos y transacciones de operaciones para los tres role
     assert.equal((await db.doc(paidOrder).get()).get('paymentId'), 116);
     assert.equal((await db.doc(importedPayment).get()).get('changeCents'), 500);
 
-    await verifyAttendance(admin, seller, worker);
+    const attendance = await verifyAttendance(admin, seller, worker);
 
     const incident = doc('incidencias/110');
     const incidentData = {
@@ -390,7 +394,7 @@ test('Firebase aplica permisos y transacciones de operaciones para los tres role
     await commit(admin, 403, write(adminPath.slice(1), { name: 'Otro nombre' }, merge()));
     await commit(worker, 403, write(workerPath.slice(1), { role: 'seller' }, merge()));
     await commit(admin, 200, write(workerPath.slice(1), { role: 'seller', name: 'Almacén renovado' }, merge()));
-    await check(worker, `/${record}`, 200);
+    await check(worker, `/${attendance.get(worker.uid)}`, 200);
     await check(worker, `/${incident}`, 403);
     await commit(admin, 200, write(sellerPath.slice(1), { active: false }, merge()));
     await check(seller, sellerPath, 403);

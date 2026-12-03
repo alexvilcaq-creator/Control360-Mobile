@@ -52,8 +52,8 @@ internal fun AssistantScreen(
     } else listOf(example)
 
     LaunchedEffect(path, demo) { if (!demo) viewModel.check(path) }
-    LaunchedEffect(state.messages.size, state.waiting, state.error) {
-        if (state.messages.isNotEmpty()) {
+    LaunchedEffect(state.messages.size, state.waiting, state.error, state.checking, state.availability?.ready) {
+        if (state.messages.isNotEmpty() && !state.checking && state.availability?.ready == true) {
             val last = state.messages.lastIndex + if (state.waiting || state.error != null) 1 else 0
             snapshotFlow { list.layoutInfo.totalItemsCount }.first { it > last }
             list.animateScrollToItem(last)
@@ -80,22 +80,19 @@ internal fun AssistantScreen(
             } else if (state.availability?.ready == false) {
                 val detail = state.availability?.message ?: "Gemini está pendiente de configuración en el servidor."
                 if (firebase) {
-                    StatePanel("Vendia IA", detail, R.drawable.ic_ai, Sky)
+                    StatePanel("No se pudo abrir el chat", detail, R.drawable.ic_warning, Amber)
                 } else {
                     StatePanel("Activa Vendia IA", detail, R.drawable.ic_ai, Sky, "Ajustes de la ruta", configure)
                     Text("En Django, publica api/v1/mobile/assistant/ y guarda CONTROL360_GEMINI_KEY como secreto del servidor.",
                         style = MaterialTheme.typography.bodySmall, color = Mist)
                 }
-                OutlinedButton({ viewModel.check(path) }) { Text("Comprobar de nuevo") }
+                OutlinedButton({ viewModel.check(path) }, enabled = !state.checking) {
+                    Text(if (state.checking) "Comprobando…" else "Comprobar de nuevo")
+                }
+            } else if (state.checking) {
+                LinearProgressIndicator(Modifier.fillMaxWidth())
+                Text("Comprobando Vendia IA…", style = MaterialTheme.typography.bodySmall, color = Mist)
             } else {
-                if (state.checking) {
-                    LinearProgressIndicator(Modifier.fillMaxWidth())
-                    Text("Comprobando Vendia IA…", style = MaterialTheme.typography.bodySmall, color = Mist)
-                }
-                state.checkError?.let { message ->
-                    InfoLine(message, R.drawable.ic_warning, Amber)
-                    TextButton({ viewModel.check(path) }) { Text("Volver a comprobar") }
-                }
                 if (!firebase) {
                     FilterRow {
                         AiScope.entries.forEach { scope ->

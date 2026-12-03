@@ -15,7 +15,6 @@ import com.google.firebase.firestore.MemoryCacheSettings
 import com.google.firebase.firestore.MetadataChanges
 import com.google.firebase.firestore.Source
 import com.tecsup.control360mobile.domain.Account
-import com.tecsup.control360mobile.BuildConfig
 import com.tecsup.control360mobile.domain.OperationError
 import com.tecsup.control360mobile.domain.Role
 import com.tecsup.control360mobile.domain.Session
@@ -43,9 +42,7 @@ internal fun firebaseAccountId(uid: String): Long = ByteBuffer.wrap(
 
 internal class FirebaseAccounts(app: FirebaseApp) {
     init {
-        if (BuildConfig.VENDIA_AI_MODEL.isNotEmpty()) {
-            installVendiaAppCheck(app)
-        }
+        installVendiaAppCheck(app)
     }
 
     private val auth = FirebaseAuth.getInstance(app)
