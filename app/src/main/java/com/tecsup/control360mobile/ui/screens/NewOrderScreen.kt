@@ -8,6 +8,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -94,7 +95,10 @@ internal fun NewOrderScreen(
                 item("lines") { SectionHeading("Productos del pedido") }
                 items(draft.lines, key = { "line-${it.productId}" }) { line ->
                     Panel {
-                        RowTitle(line.name, "${line.sku} · ${money(line.price)} · ${line.stock} disponibles")
+                        Row(horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) {
+                            ProductPicture(null, null, Modifier.size(42.dp), sku = line.sku)
+                            RowTitle(line.name, "${line.sku} · ${money(line.price)} · ${line.stock} disponibles")
+                        }
                         OutlinedTextField(
                             line.quantity, { model.quantity(line.productId, it.filter(Char::isDigit).take(5)) },
                             modifier = Modifier.fillMaxWidth(), label = { Text("Cantidad") }, enabled = editable,
@@ -114,7 +118,10 @@ internal fun NewOrderScreen(
                             items(content.data.distinctBy { it.id }, key = { "product-${it.id}" }) { product ->
                                 val added = draft.lines.any { it.productId == product.id }
                                 Panel {
-                                    RowTitle(product.name, "${product.sku} · ${money(product.price)} · ${product.stock} disponibles")
+                                    Row(horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        ProductPicture(product.photoUrl, product.category, Modifier.size(42.dp), sku = product.sku)
+                                        RowTitle(product.name, "${product.sku} · ${money(product.price)} · ${product.stock} disponibles")
+                                    }
                                     product.location?.let { Text(it) }
                                     TextButton(
                                         { model.add(product) },

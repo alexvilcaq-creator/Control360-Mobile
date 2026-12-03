@@ -131,7 +131,7 @@ internal fun ProductCard(product: Product, role: Role, onClick: () -> Unit) {
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            ProductPicture(product.photoUrl, product.category, Modifier.size(70.dp))
+            ProductPicture(product.photoUrl, product.category, Modifier.size(70.dp), sku = product.sku)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 RowTitle(product.name, "${product.sku} · ${product.category}")
                 Tag("${product.stock} u.", tint)
@@ -171,7 +171,7 @@ internal fun ProductDetailScreen(
                     Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
                         ProductPicture(
                             product.photoUrl, product.category,
-                            Modifier.fillMaxWidth().height(194.dp), labelReference = true,
+                            Modifier.fillMaxWidth().height(194.dp), labelReference = true, sku = product.sku,
                         )
                         PageTitle(product.name, "${product.sku} · ${product.category}")
                         if (role == Role.SELLER) Text(money(product.price), color = Emerald, style = MaterialTheme.typography.headlineSmall)

@@ -269,7 +269,7 @@ internal fun OrderDetailScreen(viewModel: OrderViewModel, locateItem: (OrderItem
 @Composable
 private fun OrderProductLine(item: OrderItem, showLocation: Boolean, onLocate: () -> Unit) {
     Row(horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) {
-        ProductPicture(null, null, Modifier.size(42.dp))
+        ProductPicture(null, null, Modifier.size(42.dp), sku = item.sku)
         Column(Modifier.weight(1f)) {
             Text(item.name, style = MaterialTheme.typography.titleSmall)
             Text(item.sku, color = Mist, style = MaterialTheme.typography.bodySmall)

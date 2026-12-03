@@ -1,5 +1,7 @@
 package com.tecsup.control360mobile.ui.components
 
+import androidx.annotation.DrawableRes
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -15,6 +17,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import coil3.compose.LocalPlatformContext
@@ -33,26 +36,32 @@ internal fun ProductPicture(
     category: String?,
     modifier: Modifier = Modifier,
     labelReference: Boolean = false,
+    sku: String? = null,
 ) {
-    val context = LocalPlatformContext.current
-    var failed by remember(photoUrl) { mutableStateOf(false) }
-    val reference = fallbackPhoto(category)
-    val useReference = photoUrl == null || failed
-    val request = remember(context, photoUrl, useReference, reference) {
-        ImageRequest.Builder(context)
-            .data(if (useReference) reference else photoUrl)
-            .diskCachePolicy(CachePolicy.DISABLED)
-            .crossfade(160)
-            .build()
-    }
+    val illustration = productIllustration(sku)
+    var failed by remember(photoUrl, sku) { mutableStateOf(false) }
+    val useReference = illustration != null || photoUrl.isNullOrBlank() || failed
     Box(modifier.clip(MaterialTheme.shapes.medium).background(PanelHigh)) {
-        AsyncImage(
-            model = request,
-            contentDescription = if (labelReference && !useReference) "Fotografía del producto" else null,
-            modifier = Modifier.fillMaxSize(),
-            contentScale = if (labelReference) ContentScale.Fit else ContentScale.Crop,
-            onError = { failed = true },
-        )
+        if (illustration != null) {
+            Image(painterResource(illustration), null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+        } else {
+            val context = LocalPlatformContext.current
+            val source = if (useReference) fallbackPhoto(category) else photoUrl
+            val request = remember(context, source) {
+                ImageRequest.Builder(context)
+                    .data(source)
+                    .diskCachePolicy(CachePolicy.DISABLED)
+                    .crossfade(160)
+                    .build()
+            }
+            AsyncImage(
+                model = request,
+                contentDescription = if (labelReference && !useReference) "Fotografía del producto" else null,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = if (labelReference) ContentScale.Fit else ContentScale.Crop,
+                onError = { failed = true },
+            )
+        }
         if (useReference && labelReference) {
             Text(
                 "Imagen referencial",
@@ -64,6 +73,19 @@ internal fun ProductPicture(
             )
         }
     }
+}
+
+@DrawableRes
+internal fun productIllustration(sku: String?): Int? = when (sku?.trim()?.uppercase(Locale.ROOT)) {
+    "BEB-011" -> R.drawable.product_beb_011
+    "BEB-012" -> R.drawable.product_beb_012
+    "ABA-011" -> R.drawable.product_aba_011
+    "ABA-012" -> R.drawable.product_aba_012
+    "LAC-011" -> R.drawable.product_lac_011
+    "LIM-011" -> R.drawable.product_lim_011
+    "HIG-011" -> R.drawable.product_hig_011
+    "SNA-011" -> R.drawable.product_sna_011
+    else -> null
 }
 
 private fun fallbackPhoto(category: String?): Int {
