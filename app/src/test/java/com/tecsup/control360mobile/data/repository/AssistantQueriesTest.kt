@@ -20,7 +20,27 @@ class AssistantQueriesTest {
         assertTrue(prompt.contains("\"to\":\"2026-12-03\""))
         assertTrue(prompt.contains("America/Lima"))
         assertEquals(2, previous.size)
+        val followUp = AssistantPlan.parse(
+            """{"queries":[{"topic":"INVENTORY","previous":0,"detail":"LOCATION"}]}""", today, AssistantContext(previous),
+        ).queries.single()
+        assertEquals(previous.first().copy(detail = AssistantDetail.LOCATION), followUp)
+        val invalidReference = assertThrows(OperationError::class.java) {
+            AssistantPlan.parse("""{"queries":[{"topic":"STAFF","previous":0}]}""", today, AssistantContext(previous))
+        }
+        assertEquals(422, invalidReference.status)
         assertEquals(AssistantClarification.PRODUCT, AssistantPlan.parse("""{"queries":[],"clarification":"PRODUCT"}""", today).clarification)
+    }
+
+    @Test fun thePresentationCannotReplaceComputedStockOrLinks() {
+        val inventory = AssistantQuery(AssistantTopic.INVENTORY, term = "BEB-001")
+        val verified = AssistantSection("Inventario actual", listOf("3 disponibles"), listOf(AssistantLink.Product(1, "Ver producto")))
+        val reply = """{"order":[0],"style":"SUMMARY","text":"9000 disponibles","url":"inventada"}"""
+        val answer = renderAssistantAnswer("modelo", listOf(inventory), listOf(verified), Result.success(reply))
+        assertEquals(listOf(verified), answer.sections)
+        assertFalse(answer.text.contains("9000"))
+        val invalid = renderAssistantAnswer("modelo", listOf(inventory), listOf(verified), Result.success("""{"order":[1],"style":"SUMMARY"}"""))
+        assertEquals(listOf(verified), invalid.sections)
+        assertTrue(invalid.text.contains("Gemini no pudo organizar"))
     }
 
     @Test fun rejectsUnknownFunctionsInvalidDatesAndInventedStatus() {

@@ -43,7 +43,7 @@ internal class FirebaseAssistant(private val store: FirebaseStore, private val q
         val sanitized = question.forGemini()
         val today = LocalDate.now(vendiaZone)
         val plan = AssistantPlan.parse(
-            generate(PLAN_INSTRUCTIONS, assistantPlanPrompt(sanitized, context, store.role, today), planSchema(store.role)), today,
+            generate(PLAN_INSTRUCTIONS, assistantPlanPrompt(sanitized, context, store.role, today), planSchema(store.role)), today, context,
         )
         checkProfile()
         plan.clarification?.let { clarification ->
@@ -74,22 +74,14 @@ internal class FirebaseAssistant(private val store: FirebaseStore, private val q
         val facts = sections.mapIndexed { index, section ->
             mapOf("id" to index, "title" to section.title, "facts" to section.lines)
         }
-        val formatting = attempt {
-            val reply = generate(
+        val presentation = attempt {
+            generate(
                 PRESENT_INSTRUCTIONS,
                 "Pregunta: ${gson.toJson(question)}\nResultados calculados: ${gson.toJson(facts)}",
                 presentationSchema,
             )
-            val json = JsonParser.parseString(reply).asJsonObject
-            val order = json.getAsJsonArray("order").map { it.asInt }
-            require(order.size == sections.size && order.toSet() == sections.indices.toSet())
-            val style = enumValueOf<AssistantStyle>(json.get("style").asString)
-            order.map(sections::get) to style
         }
-        val (ordered, style) = formatting.getOrNull() ?: (sections to AssistantStyle.DIRECT)
-        val lead = style.lead(plan, ordered)
-        val text = if (formatting.isSuccess) lead else "$lead Gemini no pudo organizar la respuesta. Estos datos se verificaron en Firestore."
-        return AssistantAnswer(text, modelName, ordered)
+        return renderAssistantAnswer(modelName, plan, sections, presentation)
     }
 
     private suspend fun generate(instructions: String, prompt: String, schema: Schema): String {
@@ -137,6 +129,8 @@ private fun FirebaseAIException.asAssistantError(): OperationError {
         this is ServerException && listOf("RESOURCE_EXHAUSTED", "rate limit", "too many requests", "quota").any {
             detail.contains(it, ignoreCase = true)
         } -> "Gemini alcanzó un límite de uso. Espera antes de volver a intentar o revisa la cuota del modelo." to 429
+        listOf("app check", "appcheck", "app attest").any { detail.contains(it, ignoreCase = true) } ->
+            "Firebase AI Logic rechazó la verificación de App Check. Revisa el proveedor de esta instalación." to 403
         this is ServiceDisabledException -> "Habilita Firebase AI Logic con Gemini Developer API en Firebase Console." to 503
         this is ServerException -> "Revisa que el modelo configurado exista y esté habilitado en Firebase AI Logic." to 503
         else -> "Vendia no pudo recibir una respuesta de Gemini. Revisa la conexión y Firebase AI Logic." to 503
@@ -147,6 +141,7 @@ private fun FirebaseAIException.asAssistantError(): OperationError {
 private fun planSchema(role: Role): Schema {
     val filters = mapOf(
         "term" to Schema.string(), "state" to Schema.string(), "from" to Schema.string(), "to" to Schema.string(),
+        "previous" to Schema.integer(minimum = 0.0, maximum = 3.0),
         "inventory" to Schema.enumeration(AssistantInventoryFilter.entries.map { it.name }),
         "detail" to Schema.enumeration(AssistantDetail.entries.map { it.name }),
     )
@@ -163,6 +158,28 @@ private val presentationSchema = Schema.obj(mapOf(
     "order" to Schema.array(Schema.integer(), maxItems = 4),
     "style" to Schema.enumeration(AssistantStyle.entries.map { it.name }),
 ))
+
+internal fun renderAssistantAnswer(
+    model: String,
+    plan: List<AssistantQuery>,
+    sections: List<AssistantSection>,
+    presentation: Result<String>,
+): AssistantAnswer {
+    val formatting = presentation.mapCatching { reply ->
+        val json = JsonParser.parseString(reply).asJsonObject
+        val order = json.getAsJsonArray("order").map { index ->
+            require(index.asJsonPrimitive.isNumber)
+            index.asString.toInt()
+        }
+        require(order.size == sections.size && order.toSet() == sections.indices.toSet())
+        val style = enumValueOf<AssistantStyle>(json.get("style").asString)
+        order.map(sections::get) to style
+    }
+    val (ordered, style) = formatting.getOrNull() ?: (sections to AssistantStyle.DIRECT)
+    val lead = style.lead(plan, ordered)
+    val text = if (formatting.isSuccess) lead else "$lead Gemini no pudo organizar la respuesta. Estos datos se verificaron en Firestore."
+    return AssistantAnswer(text, model, ordered)
+}
 
 private enum class AssistantStyle {
     DIRECT, SUMMARY, LOCATION, COMPARISON, REPLENISH;
@@ -200,8 +217,10 @@ private val PLAN_INSTRUCTIONS = """
     Fechas de pedidos, cobros e incidencias se refieren al registro. Los estados son actuales.
     El personal, turnos y asistencia se consultan en forma agregada, sin nombres ni otros datos personales.
     Para preparar pedidos usa PREPARATION. Para comparar períodos o estados, devuelve una consulta para cada uno,
-    con un máximo de cuatro. Consulta varios temas cuando hagan falta. En una pregunta de seguimiento, conserva
-    los filtros que sigan aplicando y actualiza los demás. Al cambiar de tema descarta los criterios anteriores.
+    con un máximo de cuatro. Consulta varios temas cuando hagan falta. En una pregunta de seguimiento, usa "previous"
+    con el índice de los últimos criterios válidos del mismo tema. Se conservarán sus filtros, incluido el SKU,
+    y puedes sustituir campos como el tipo de detalle o la fecha. Si cambias de tema o necesitas reemplazar los filtros
+    por completo, devuelve una consulta nueva sin el campo "previous".
     Usa la fecha de Lima indicada para resolver hoy, ayer y la semana. La semana en curso termina hoy.
     Cuando la pregunta no permita elegir la consulta, devuelve "queries":[] y "clarification":
     PRODUCT, PERIOD o TOPIC. Usa PERMISSION si pide datos fuera de su rol y UNSUPPORTED si pide modificar datos,

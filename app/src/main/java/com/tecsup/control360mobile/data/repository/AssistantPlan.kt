@@ -55,23 +55,29 @@ internal data class AssistantTurn(
 
 internal data class AssistantPlan(val queries: List<AssistantQuery>, val clarification: AssistantClarification?) {
     companion object {
-        fun parse(reply: String, today: LocalDate): AssistantPlan = try {
+        fun parse(reply: String, today: LocalDate, context: AssistantContext = AssistantContext()): AssistantPlan = try {
             val json = JsonParser.parseString(reply).asJsonObject
             val clarification = json.string("clarification")?.let { enumValueOf<AssistantClarification>(it) }
             val queries = json.getAsJsonArray("queries")?.map { field ->
                 val row = field.asJsonObject
                 val topic = enumValueOf<AssistantTopic>(row.string("topic") ?: error("topic"))
-                val from = row.string("from")?.let(LocalDate::parse)
-                val to = row.string("to")?.let(LocalDate::parse) ?: from
+                val previous = row.get("previous")?.let { reference ->
+                    require(reference.asJsonPrimitive.isNumber)
+                    context.queries[reference.asString.toInt()].also { require(it.topic == topic) }
+                }
+                val start = row.string("from")?.let(LocalDate::parse)
+                val from = start ?: previous?.from
+                val to = row.string("to")?.let(LocalDate::parse) ?: start ?: previous?.to ?: from
                 require(from == null || topic.usesPeriod && to != null && from <= to && to <= today)
                 require(to == null || from != null)
                 AssistantQuery(
                     topic,
-                    term = row.string("term")?.take(100)?.takeIf { it.isNotBlank() },
+                    term = row.string("term")?.take(100)?.takeIf { it.isNotBlank() } ?: previous?.term,
                     inventory = row.string("inventory")?.let { enumValueOf<AssistantInventoryFilter>(it) }
-                        ?: AssistantInventoryFilter.ALL,
-                    detail = row.string("detail")?.let { enumValueOf<AssistantDetail>(it) } ?: AssistantDetail.SUMMARY,
-                    state = row.string("state")?.also { require(it in topic.states()) },
+                        ?: previous?.inventory ?: AssistantInventoryFilter.ALL,
+                    detail = row.string("detail")?.let { enumValueOf<AssistantDetail>(it) }
+                        ?: previous?.detail ?: AssistantDetail.SUMMARY,
+                    state = row.string("state")?.also { require(it in topic.states()) } ?: previous?.state,
                     from = from,
                     to = to,
                 )
@@ -107,8 +113,9 @@ internal fun assistantPlanPrompt(
     today: LocalDate,
 ): String {
     val gson = Gson()
-    val previous = context.queries.map { query ->
+    val previous = context.queries.mapIndexed { index, query ->
         mapOf(
+            "index" to index,
             "topic" to query.topic.name, "term" to query.term, "inventory" to query.inventory.name,
             "detail" to query.detail.name, "state" to query.state,
             "from" to query.from?.toString(), "to" to query.to?.toString(),

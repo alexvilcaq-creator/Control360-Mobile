@@ -109,6 +109,23 @@ Gemini interpreta la pregunta, propone consultas estructuradas y ordena la respu
 
 Cada pregunta respondida con datos puede usar dos solicitudes a Gemini. Si falla la organización final, Vendia muestra los resultados que ya verificó y avisa del fallo. Si Gemini no puede interpretar la pregunta por red, cuota o configuración, Vendia muestra el error correspondiente. Firebase Emulator Suite permite comprobar Auth, Firestore y sus reglas. La respuesta real de Gemini y App Check se comprueban con el proyecto configurado y su cuota efectiva. [Límites de uso de Gemini](https://ai.google.dev/gemini-api/docs/rate-limits)
 
+### Comprobar Gemini de extremo a extremo en el Pixel 6
+
+Con App Check verificado, inicia sesión en `vendia-e9ab7` desde Android Studio y elige el SKU de un producto activo ubicado en el almacén. En PowerShell, desde la raíz del repositorio, ejecuta la prueba de solo lectura. Usa el serial que aparece en `adb devices`, el SKU real y el rol de la sesión activa.
+
+```powershell
+.\gradlew.bat :app:assembleDebugAndroidTest
+$AdbVendia = "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe"
+& $AdbVendia devices
+$PixelVendia = Read-Host 'Serial del Pixel 6'
+$SkuVendia = Read-Host 'SKU de un producto con estante'
+$RolVendia = Read-Host 'Rol de la sesión activa (admin, seller o warehouse)'
+& $AdbVendia -s $PixelVendia install -r -t .\app\build\outputs\apk\androidTest\debug\app-debug-androidTest.apk
+& $AdbVendia -s $PixelVendia shell am instrument -w -e class com.tecsup.control360mobile.AssistantLiveTest -e vendiaLiveRole $RolVendia -e vendiaLiveSku $SkuVendia com.tecsup.control360mobile.test/androidx.test.runner.AndroidJUnitRunner
+```
+
+`OK (1 test)` confirma que el modelo configurado respondió a una pregunta libre y a su seguimiento, que el stock y el estante coinciden con Firestore y que el enlace abre el estante correcto. La prueba usa la sesión activa y puede consumir hasta cuatro solicitudes de Gemini. Repite tras iniciar sesión con cada rol para validar las tres cuentas. Consulta **Google AI Studio → Rate limits** en `vendia-e9ab7` para contrastar el modelo y su cuota, y **App Check → APIs → Firebase AI Logic** para confirmar las solicitudes verificadas.
+
 ## Operaciones pendientes de un servicio privilegiado
 
 El alta y los cambios de correo o contraseña de Firebase Authentication desde la app requieren el Admin SDK en un servicio autorizado. En Spark, crea o actualiza la cuenta en Firebase Console y vincula el perfil con el procedimiento de esta guía. La creación, preparación y cancelación de pedidos nuevos pueden operar en Spark mediante transacciones vinculadas por partida. [Límites de reglas de Firestore](https://firebase.google.com/docs/firestore/security/rules-conditions#access_call_limits)
